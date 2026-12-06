@@ -77,14 +77,38 @@ export function firstDigitsFromCtc(p: CtcResult, digits: number, joinSpaces: boo
 }
 
 /**
- * PaddleOCR's own reading: the first 5 digits, left to right. A space is
- * first treated as a break (as in yooz-mobile), and only if that finds no
- * long-enough run, as a gap between drum windows.
+ * Horizontal bands of the box PaddleOCR reads: [height share, centre]. The
+ * orange box usually also holds the drum-window frame above and below the
+ * digits, which the text-line recogniser misreads (a real meter: «60001» at
+ * 14% for the whole box, «00001» at 75–98% for the best band), so it reads the
+ * whole box and narrower bands at the middle, higher and lower, and keeps the
+ * surest read.
+ */
+export const PADDLE_BANDS: readonly (readonly [number, number])[] = [
+  [1, 0.5],
+  [0.75, 0.5],
+  [0.6, 0.5],
+  [0.6, 0.35],
+  [0.6, 0.65],
+]
+
+/**
+ * PaddleOCR's own reading: the first 5 digits, left to right, of the surest
+ * band (PADDLE_BANDS). A space is first treated as a break (as in
+ * yooz-mobile), and only if that finds no long-enough run, as a gap between
+ * drum windows.
  */
 async function readWithPaddle(counter: HTMLCanvasElement, paddle: PaddleRecognizer) {
-  const p = await paddle(counter)
-  const read = firstDigitsFromCtc(p, DIGITS, false) ?? firstDigitsFromCtc(p, DIGITS, true)
-  return { read, raw: p.text }
+  let best: { read: ModelRead | null; raw: string } | null = null
+  for (const [share, centre] of PADDLE_BANDS) {
+    const h = Math.max(8, Math.round(counter.height * share))
+    const y = Math.max(0, Math.min(counter.height - h, Math.round(counter.height * centre - h / 2)))
+    const band = share === 1 ? counter : cropToCanvas(counter, { x: 0, y, width: counter.width, height: h })
+    const p = await paddle(band)
+    const read = firstDigitsFromCtc(p, DIGITS, false) ?? firstDigitsFromCtc(p, DIGITS, true)
+    if (!best || (read && (!best.read || read.confidence > best.read.confidence))) best = { read, raw: p.text }
+  }
+  return best ?? { read: null, raw: '' }
 }
 
 /** `box` is in source pixels. `checkFocus: false` skips the sharpness gate (photo mode). */
