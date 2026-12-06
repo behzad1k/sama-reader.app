@@ -37,16 +37,18 @@ undefined-subscription links each get their own page.
    QR code visible, camera access, three tips, «ورود به قرائت هوشمند».
    Camera refused → how to allow it again.
 2. **Smart camera** (`camera/MeterCamera.tsx`), live rear camera only. Two
-   mandatory conditions:
+   mandatory conditions, checked in the **same frame**:
    - the meter's **QR code is read** anywhere in the whole frame and the server
      confirms it is this subscription's meter;
-   - the **digits are fully inside the orange box** — found from the image
-     (`scan/digitLocator.ts`), never by OCR;
+   - a **number is visible** in the orange box: PaddleOCR reads a number there
+     (any confidence), or a digit band is found centred in the box
+     (`scan/digitLocator.ts`).
 
-   plus light / steadiness / sharpness. One live instruction under the box
-   (`scan/guidance.ts`), QR and digits states shown separately. All good →
-   green ring + 3 s countdown (stops if anything breaks) → automatic photo →
-   saved on the server → next page.
+   No timers: each frame with both counts (the ring fills one fifth per
+   frame). After **5 counted frames** (not necessarily in a row) the photo is
+   taken automatically — the counted frame with the **highest OCR
+   confidence** — and saved on the server → next page. Light / steadiness /
+   sharpness only give hints (`scan/guidance.ts`).
 3. **Result page**: «عدد پیشنهادی ما» (confident / to check / couldn't detect —
    filled in only when tapped), typing, terms, «تأیید و ثبت قرائت».
 4. **Success page**: subscription number, final reading, date and time, tracking code.

@@ -5,36 +5,40 @@
  * Two independent, mandatory conditions (client brief §5):
  *   1. the meter's QR code is READ (anywhere in the whole camera frame) and the
  *      server confirms it is this subscription's meter (`qrMatch`, from the parent);
- *   2. a number is in the orange box — a digit band found in the image with its
- *      centre in the box (`@/scan/digitLocator`, any tilt, may be smaller), or a
- *      number read by the OCR model in the last NUMBER_SEEN_MS.
+ *   2. a number is visible in the orange box — the OCR model reads a number in
+ *      the box (any confidence), or a digit band is found centred in the box
+ *      (`@/scan/digitLocator`).
  * Light / steadiness / sharpness (`analyzeFrame`) only give hints.
+ *
+ * Frame-based, no timers: every frame the QR code is read from is also read
+ * for the number. A frame in which BOTH hold counts; the ring fills by one
+ * fifth per counted frame. After FRAMES_NEEDED counted frames the photo is
+ * taken automatically (`onCapture`) — no button — and it is the counted frame
+ * with the highest OCR confidence, never simply the frame in view.
  *
  * The live instruction under the box names the most important problem
  * (`@/scan/guidance`); the QR and digits states are shown separately below.
- * When all hold, the ring turns green and a 3-second countdown runs; if any
- * condition breaks it stops, and starts again once fixed. At zero the photo is
- * taken (`onCapture`) — no button — and it is the last frame in which the QR
- * code and the digits were BOTH present (`goodFrameRef`), never simply the
- * frame in view at that moment.
  *
- * In the background the number is also read (`@/scan/useLiveScan`); its best
- * guess goes with the photo (`attachSuggestion`) for the result page. It never
- * gates anything.
+ * The reads of the counted frames give the suggested number for the result
+ * page (`pickGuess`, attached with `attachSuggestion`). The continuous
+ * background reader (`@/scan/useLiveScan`) runs only with `?tune`.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { cn, toFa } from '@/lib/fa'
+import { cn } from '@/lib/fa'
 import { SHOW_DEMO_TOOLS } from '@/lib/demo'
 import { encodeNumericQr } from '@/lib/qrEncode'
 import { locateDigits, type DigitPlacement } from '@/scan/digitLocator'
 import { viewRectToImageRect, type Rect as ScanRect } from '@/scan/geometry'
-import { GUIDANCE_TEXT, guidanceFor, isReady, type Conditions, type DigitsCondition, type Guidance, type QrCondition, type QualityCondition } from '@/scan/guidance'
+import { GUIDANCE_TEXT, guidanceFor, type Conditions, type DigitsCondition, type Guidance, type QrCondition, type QualityCondition } from '@/scan/guidance'
 import { sourceSize } from '@/scan/image'
-import { useScanModels } from '@/scan/models'
+import { getModels, useScanModels } from '@/scan/models'
 import { decodeQr } from '@/scan/qr'
-import { attachSuggestion, readSuggestionOnce, type MeterCapture } from '@/scan/recognize'
+import { attachSuggestion, type MeterCapture } from '@/scan/recognize'
+import { readBox } from '@/scan/readFrame'
+import { getScanSettings } from '@/scan/settings'
+import { pickGuess, type FrameReads } from '@/scan/suggestion'
 import { ScanTuningPanel } from '@/scan/ScanTuningPanel'
-import { useLiveScan, type LiveScan } from '@/scan/useLiveScan'
+import { useLiveScan } from '@/scan/useLiveScan'
 import { Button } from '../components/Button'
 import { CameraIcon, CheckIcon, FlaskConicalIcon, HashIcon, QrCodeIcon, RotateCcwIcon, SettingsIcon, Spinner, XIcon, ZapIcon, ZapOffIcon } from '../icons'
 import { CounterBox, fitInside } from './CounterBox'
@@ -52,19 +56,10 @@ const QR_SCAN_MAX_SIDE = 1280
 const QR_VISIBLE_MS = 1500
 /** Read a little earlier but not now: "move closer, the QR isn't clear". */
 const QR_UNCLEAR_MS = 7000
-/** Countdown before the automatic photo. */
-const COUNTDOWN_MS = 3000
-/** Consecutive failing checks that stop the countdown (one odd frame doesn't). */
-const FAIL_TICKS_TO_STOP = 3
-/** A number read by OCR counts as "digits in view" for this long. */
+/** Frames with both the QR code and a number needed before the automatic photo. */
+const FRAMES_NEEDED = 5
+/** The digits pill stays green this long after the last OCR read of a number. */
 const NUMBER_SEEN_MS = 1200
-/** An OCR read this close to a QR frame counts as the digits being in that same frame. */
-const OCR_SAME_FRAME_MS = 800
-/**
- * The countdown runs only while the last frame that had BOTH the QR code and
- * the digits is at most this old; the photo is that frame, never the current one.
- */
-const GOOD_FRAME_MAX_AGE_MS = 1200
 /** Consecutive dark checks after which the torch is switched on automatically. */
 const DARK_TICKS_FOR_TORCH = 6
 /** Steady, hazy, low-contrast picture for this many checks → "clean the lens". */
@@ -151,8 +146,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   /** What the checks found (smoothed), the instruction, and the countdown. */
   const [conditions, setConditions] = useState<Conditions>({ qr: 'missing', digits: 'missing', quality: 'ok' })
   const [guidance, setGuidance] = useState<Guidance>('start')
-  /** 0..1 of the countdown; null when not counting. */
-  const [countdown, setCountdown] = useState<number | null>(null)
+  /** 0..1: counted frames / FRAMES_NEEDED. */
+  const [progress, setProgress] = useState(0)
   const [placement, setPlacement] = useState<DigitPlacement | null>(null)
 
   const viewfinderRef = useRef<HTMLDivElement>(null)
@@ -166,10 +161,13 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   /** Last QR text read, and when. */
   const qrRef = useRef<{ text: string; at: number } | null>(null)
   /**
-   * The latest frame (full resolution copy) in which the QR code was read AND the
-   * digits were in the box: what the photo is taken from.
+   * Counted frames (QR code read and matching + a number visible, in the same
+   * frame): how many, their OCR reads, and the one with the highest OCR
+   * confidence (full-resolution copy) — what the photo is taken from.
    */
-  const goodFrameRef = useRef<{ canvas: HTMLCanvasElement; at: number; qr: string } | null>(null)
+  const framesRef = useRef<CountedFrames>(noFrames())
+  /** When the OCR model last read a number (for the digits pill). */
+  const numberSeenRef = useRef(0)
   const qrMatchRef = useRef(qrMatch)
   useEffect(() => {
     qrMatchRef.current = qrMatch
@@ -248,7 +246,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
     }
     const session = ++sessionRef.current
     capturedRef.current = false
-    goodFrameRef.current = null
+    framesRef.current = noFrames()
+    setProgress(0)
     torchTouchedRef.current = false
     setStatus('starting')
     try {
@@ -272,38 +271,30 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   const startSimulation = useCallback(() => {
     stopCamera()
     capturedRef.current = false
-    goodFrameRef.current = null
+    framesRef.current = noFrames()
+    setProgress(0)
     feedRef.current = 'simulation'
     setStatus('simulation')
   }, [stopCamera])
 
-  const scanRef = useRef<LiveScan | null>(null)
-
-  /** Takes the photo from the current feed, with the number guess (or a pending read of this frame) attached. */
+  /** Takes the photo from the counted frame with the highest OCR confidence, with the suggestion from all counted frames. */
   const capture = useCallback(() => {
     if (capturedRef.current) return
     const box = getGuideBox()
-    // The frame in which the QR code and the digits were both present (not whatever is in view now).
-    const good = goodFrameRef.current
-    if (!box || !good) return
-    const source: FrameSource = good.canvas
+    const frames = framesRef.current
+    const best = frames.best
+    if (!box || !best) return
+    const source: FrameSource = best.canvas
     try {
       const still = captureFrame(source, box.viewport, box.guide, 'camera', 0)
-      const guess = scanRef.current?.guess ?? null
-      if (guess?.level === 'confident') attachSuggestion(still, guess)
-      else {
-        const region = getCounterRegion()
-        // That frame read once; keep the live guess if this one finds nothing.
-        if (region) attachSuggestion(still, readSuggestionOnce(good.canvas, region).then((once) => once ?? guess).catch(() => guess))
-        else attachSuggestion(still, guess)
-      }
+      attachSuggestion(still, pickGuess(frames.reads))
       capturedRef.current = true
       navigator.vibrate?.([18, 40, 18])
-      onCaptureRef.current(still, good.qr)
+      onCaptureRef.current(still, best.qr)
     } catch {
       setStatus('error')
     }
-  }, [getGuideBox, getCounterRegion])
+  }, [getGuideBox])
 
   // Open the camera straight away (the guide before this page asked for it), unless a photo is shown.
   const imageRef = useRef(image)
@@ -374,14 +365,27 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
           const changed = qrRef.current?.text !== text
           qrRef.current = { text, at: drawnAt }
           if (changed) onQrCodeRef.current(text)
-          // Were the digits in the box in this very frame?
+          // Counts only once the server confirmed this QR code is the subscription's meter.
           const region = getCounterRegion()
-          const seenAt = scanRef.current?.numberSeenAt() ?? 0
-          const digits = (region != null && locateDigits(frame, s, region).inBox) || (seenAt > 0 && Math.abs(drawnAt - seenAt) < OCR_SAME_FRAME_MS)
-          if (digits) {
-            const previous = goodFrameRef.current?.canvas
-            goodFrameRef.current = { canvas: frame, at: drawnAt, qr: text }
-            frame = previous ?? document.createElement('canvas')
+          if (qrMatchRef.current === true && region) {
+            // Is a number visible in the box in this very frame?
+            const inBox = locateDigits(frame, s, region).inBox
+            const reads = await readNumber(frame, region)
+            const confidence = Math.max(0, reads?.paddle?.confidence ?? 0, reads?.tesseract?.confidence ?? 0)
+            const read = !!(reads?.paddle || reads?.tesseract)
+            if (read) numberSeenRef.current = performance.now()
+            if (!capturedRef.current && (read || inBox)) {
+              const counted = framesRef.current
+              counted.count++
+              if (reads) counted.reads.push(reads)
+              if (!counted.best || confidence >= counted.best.confidence) {
+                const previous = counted.best?.canvas
+                counted.best = { canvas: frame, confidence, qr: text }
+                frame = previous ?? document.createElement('canvas')
+              }
+              setProgress(Math.min(1, counted.count / FRAMES_NEEDED))
+              if (counted.count >= FRAMES_NEEDED) capture()
+            }
           }
         }
       } catch {
@@ -391,7 +395,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       }
     }, QR_SCAN_INTERVAL_MS)
     return () => window.clearInterval(timer)
-  }, [previewing, status]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [previewing, status, capture]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // CHECK LOOP: picture quality + digit position + QR state → instruction and countdown.
   useEffect(() => {
@@ -401,12 +405,9 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
     let previousGray: Float32Array | null = null
     let darkTicks = 0
     let hazyTicks = 0
-    let failTicks = 0
-    let readySince: number | null = null
     let shown: Guidance = 'start'
     let candidate: Guidance = 'start'
     let candidateTicks = 0
-    setCountdown(null)
 
     const timer = window.setInterval(() => {
       if (capturedRef.current) return
@@ -441,7 +442,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       const size = sourceSize(source)
       const found = locateDigits(source, size, region)
       setPlacement(found)
-      const seenAt = scanRef.current?.numberSeenAt() ?? 0
+      const seenAt = numberSeenRef.current
       const digitsState: DigitsCondition = found.inBox || (seenAt > 0 && now - seenAt < NUMBER_SEEN_MS) ? 'ok' : 'missing'
 
       // QR: read recently and confirmed by the server?
@@ -461,22 +462,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       const current: Conditions = { qr: qrState, digits: digitsState, quality }
       setConditions((prev) => (prev.qr === current.qr && prev.digits === current.digits && prev.quality === current.quality ? prev : current))
 
-      // Countdown: runs while everything holds AND a frame with both was seen just now;
-      // a few failing checks in a row stop it.
-      const good = goodFrameRef.current
-      const goodFresh = good != null && now - good.at < GOOD_FRAME_MAX_AGE_MS && good.qr === qr?.text
-      if (isReady(current) && goodFresh) {
-        failTicks = 0
-        readySince ??= now
-      } else if (readySince !== null && ++failTicks >= FAIL_TICKS_TO_STOP) {
-        readySince = null
-        failTicks = 0
-      }
-      const counting = readySince !== null
-      setCountdown(counting ? Math.min(1, (now - readySince!) / COUNTDOWN_MS) : null)
-
-      // Instruction: change only after it is the same for two checks (no flicker); "ready" follows the countdown.
-      const next = counting ? 'ready' : guidanceFor(current) === 'ready' ? shown : guidanceFor(current)
+      // Instruction: change only after it is the same for two checks (no flicker).
+      const next = guidanceFor(current)
       if (next === candidate) candidateTicks++
       else {
         candidate = next
@@ -486,14 +473,9 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
         shown = next
         setGuidance(next)
       }
-
-      if (counting && now - readySince! >= COUNTDOWN_MS) capture()
     }, ANALYSIS_INTERVAL_MS)
-    return () => {
-      window.clearInterval(timer)
-      setCountdown(null)
-    }
-  }, [previewing, status, getGuideBox, getCounterRegion, capture]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => window.clearInterval(timer)
+  }, [previewing, status, getGuideBox, getCounterRegion]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // DEMO CAMERA: a drawn meter (with its QR sticker) drifting into place.
   const demoQr = useRef<boolean[][] | undefined>(undefined)
@@ -531,7 +513,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
     liveScan.restart()
     capturedRef.current = false
     qrRef.current = null
-    goodFrameRef.current = null
+    framesRef.current = noFrames()
+    setProgress(0)
     setGuidance('start')
     if (feedRef.current === 'simulation') setStatus('simulation')
     else void startCamera()
@@ -551,18 +534,15 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
 
   // ---------------------------------------------------------------- background reading (suggestion only)
   useScanModels(true)
-  const liveScan = useLiveScan(currentSource, getCounterRegion, previewing && counterBox != null)
-  useEffect(() => {
-    scanRef.current = liveScan
-  })
+  // The continuous reader is only for the tuning panel; the counted frames are read in the QR loop.
+  const liveScan = useLiveScan(currentSource, getCounterRegion, SHOW_TUNING && previewing && counterBox != null)
   useEffect(() => {
     if (liveScan.result && previewing) liveScan.restart()
   }, [liveScan.result, previewing]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const problem = status === 'unsupported' ? UNSUPPORTED_MESSAGES[unsupportedReason] : isCameraError(status) ? ERROR_MESSAGES[status] : null
-  const ready = countdown !== null
+  const ready = progress > 0
   const boxColor = ready ? '#16856D' : '#F36F21'
-  const secondsLeft = countdown === null ? null : Math.max(1, Math.ceil((COUNTDOWN_MS * (1 - countdown)) / 1000))
   const hintTop = counterBox && viewSide ? (counterBox.y + counterBox.height + 64 < viewSide ? counterBox.y + counterBox.height + 10 : Math.max(8, counterBox.y - 58)) : 0
   const strip = SHOW_TUNING && placement?.strip ? toView(placement.strip) : null
 
@@ -574,7 +554,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   return (
     <div className="flex w-full flex-col items-center">
       <div className="relative" style={{ width: size ?? 'min(78vw, 300px)' }}>
-        {/* Ring around the viewfinder: green and filling during the countdown. */}
+        {/* Ring around the viewfinder: green, filling by one step per counted frame. */}
         {feedVisible && (
           <svg viewBox="0 0 100 100" className="pointer-events-none absolute -inset-[7px] z-10 h-[calc(100%+14px)] w-[calc(100%+14px)] -rotate-90" aria-hidden="true">
             <circle cx="50" cy="50" r="48" fill="none" stroke={ready ? '#BFE5D9' : '#E7E5E3'} strokeWidth="1.8" />
@@ -587,7 +567,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
               strokeWidth="1.8"
               strokeLinecap="round"
               strokeDasharray={RING}
-              strokeDashoffset={RING * (1 - (countdown ?? 0))}
+              strokeDashoffset={RING * (1 - progress)}
               style={{ transition: 'stroke-dashoffset 200ms linear' }}
             />
           </svg>
@@ -626,7 +606,6 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
               style={{ top: hintTop }}
             >
               {GUIDANCE_TEXT[guidance]}
-              {secondsLeft !== null && <span className="num ms-1.5 inline-block min-w-[1ch] text-[14px] font-bold">{toFa(secondsLeft)}</span>}
             </p>
           )}
           {image && <img src={image.crop} alt="عکس صفحه کنتور" className="anim-fade absolute inset-0 h-full w-full object-cover" />}
@@ -761,4 +740,25 @@ function CameraProblem({ denied, message, onRetry, onDemo }: { denied: boolean; 
       )}
     </div>
   )
+}
+
+type CountedFrames = {
+  count: number
+  reads: FrameReads[]
+  best: { canvas: HTMLCanvasElement; confidence: number; qr: string } | null
+}
+const noFrames = (): CountedFrames => ({ count: 0, reads: [], best: null })
+
+/** Reads the number in `region` of this frame with the switched-on, loaded models (null if none is ready). */
+async function readNumber(source: HTMLCanvasElement, region: ScanRect): Promise<FrameReads | null> {
+  const settings = getScanSettings()
+  const { models, state } = getModels()
+  const switches = { paddle: settings.models.paddle && state.paddle === 'ready', tesseract: settings.models.tesseract && state.tesseract === 'ready' }
+  if (!switches.paddle && !switches.tesseract) return null
+  try {
+    const out = await readBox(source, region, models, switches, { checkFocus: false })
+    return out.kind === 'read' ? { paddle: out.paddle, tesseract: out.tesseract } : null
+  } catch {
+    return null
+  }
 }
