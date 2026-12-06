@@ -1,0 +1,279 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens from the YOOZ Meters designs (index.html / admin.html, built
+ * with Tailwind v4). Keep names identical so design class names map 1:1.
+ */
+@theme {
+  --font-sans: 'Vazirmatn', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+
+  --color-ink: #303434;
+  --color-ink-950: #1f2222;
+  --color-brand: #d4591a;
+  --color-brand-700: #bc4d14;
+  --color-brand-50: #fef3eb;
+  --color-brand-100: #fce3d1;
+  --color-paper: #f8f7f6;
+  --color-mute: #7e8284;
+  --color-line: #e7e5e3;
+  --color-success: #16856d;
+  --color-amber: #a16207;
+  --color-amber-50: #fdf8e7;
+  --color-danger: #b42318;
+  --color-danger-50: #fcedeb;
+  /* Navy (سرمه‌ای): titles and secondary accents, per the client's colour brief. */
+  --color-navy: #1e2b4f;
+  --color-navy-50: #eef1f8;
+}
+
+/* Vazirmatn is self-hosted (copied from yooz-mobile) so the app does not
+   depend on Google Fonts, which is often unreachable for our users. */
+@font-face { font-family: 'Vazirmatn'; font-weight: 300 400; font-display: swap; src: url('/fonts/Vazirmatn-Regular.ttf') format('truetype'); }
+@font-face { font-family: 'Vazirmatn'; font-weight: 500; font-display: swap; src: url('/fonts/Vazirmatn-Medium.ttf') format('truetype'); }
+@font-face { font-family: 'Vazirmatn'; font-weight: 600; font-display: swap; src: url('/fonts/Vazirmatn-SemiBold.ttf') format('truetype'); }
+@font-face { font-family: 'Vazirmatn'; font-weight: 700 800; font-display: swap; src: url('/fonts/Vazirmatn-Bold.ttf') format('truetype'); }
+
+/* ---- Below: custom rules copied verbatim from the design stylesheet ---- */
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    background: var(--color-paper);
+  }
+  /* The app is one screen wide: never let anything make the page scroll sideways. */
+  html,
+  body {
+    overflow-x: hidden;
+    overflow-x: clip;
+  }
+  body {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    font-feature-settings: "kern";
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  input:focus-visible {
+    outline: none;
+  }
+  button {
+    cursor: pointer;
+  }
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum", "kern";
+}
+@keyframes yz-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes yz-fade {
+  0% {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes yz-scale {
+  0% {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes yz-screen {
+  0% {
+    opacity: 0;
+    transform: translate(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes yz-sweep {
+  0% {
+    transform: translate(-120%);
+  }
+  to {
+    transform: translate(420%);
+  }
+}
+@keyframes yz-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes yz-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+.anim-rise {
+  animation: yz-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim-fade {
+  animation: yz-fade 0.4s ease-out both;
+}
+.anim-scale {
+  animation: yz-scale 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.anim-screen {
+  animation: yz-screen 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.scan-sweep {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(243, 111, 33, 0.08) 30%,
+    rgba(243, 111, 33, 0.5) 50%,
+    rgba(243, 111, 33, 0.08) 70%,
+    transparent
+  );
+  animation: yz-sweep 1.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.draw-circle {
+  stroke-dasharray: 208;
+  stroke-dashoffset: 208;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  animation: yz-draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.05s forwards;
+}
+.draw-check {
+  stroke-dasharray: 44;
+  stroke-dashoffset: 44;
+  animation: yz-draw 0.4s cubic-bezier(0.65, 0, 0.35, 1) 0.6s forwards;
+}
+.anim-ring {
+  animation: yz-ring 1.2s ease-out 0.55s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anim-rise,
+  .anim-fade,
+  .anim-scale,
+  .anim-screen,
+  .anim-ring {
+    animation: none;
+  }
+  .scan-sweep {
+    animation-duration: 4s;
+  }
+  .draw-circle,
+  .draw-check {
+    animation-duration: 0.01s;
+    animation-delay: 0s;
+  }
+}
+@keyframes yz-roll-up {
+  0% {
+    transform: translateY(70%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes yz-roll-down {
+  0% {
+    transform: translateY(-70%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.roll-up {
+  animation: yz-roll-up 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: inline-block;
+}
+.roll-down {
+  animation: yz-roll-down 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+  display: inline-block;
+}
+.wheel:before,
+.wheel:after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 30%;
+  pointer-events: none;
+  z-index: 1;
+}
+.wheel:before {
+  top: 0;
+  background: linear-gradient(#000a, transparent);
+}
+.wheel:after {
+  bottom: 0;
+  background: linear-gradient(transparent, #000a);
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-up,
+  .roll-down {
+    animation: none;
+  }
+}
+@keyframes yz-sheet-up {
+  0% {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.sheet-up {
+  animation: yz-sheet-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-up {
+    animation: none;
+  }
+}
+@keyframes yz-drawer-in {
+  0% {
+    transform: translate(-36px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.drawer-in {
+  animation: yz-drawer-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-in {
+    animation: none;
+  }
+}

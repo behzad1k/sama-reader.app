@@ -1,0 +1,37 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # Vite 8 needs Node 20.19+ / 22.12+.
+  NODE_VERSION = "22"
+
+# `npx netlify dev`: the app plus the /api function and a local database.
+[dev]
+  framework = "#custom"
+  command = "npm run dev:api -- --port 5174 --strictPort"
+  targetPort = 5174
+  port = 8888
+  # HTTPS so phones on the Wi-Fi may use the camera (`npm run dev:phone`
+  # creates this certificate; scripts/dev-cert.mjs).
+  [dev.https]
+    certFile = ".netlify/certs/cert.pem"
+    keyFile = ".netlify/certs/key.pem"
+
+# The model files are large and rarely change: let phones cache them.
+[[headers]]
+  for = "/models/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+[[headers]]
+  for = "/vendor/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800"
+
+# Single-page app: every page route serves index.html (the /api function's own
+# path takes precedence over this rule).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
