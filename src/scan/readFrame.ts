@@ -80,17 +80,19 @@ export function firstDigitsFromCtc(p: CtcResult, digits: number, joinSpaces: boo
  * Horizontal bands of the box PaddleOCR reads: [height share, centre]. The
  * orange box usually also holds the drum-window frame above and below the
  * digits, which the text-line recogniser misreads (a real meter: «60001» at
- * 14% for the whole box, «00001» at 75–98% for the best band), so it reads the
- * whole box and narrower bands at the middle, higher and lower, and keeps the
- * surest read.
+ * 14% for the whole box, «00001» at 75–98% for the best band), so it reads
+ * narrower bands and the whole box, and keeps the surest read. Most likely
+ * first; it stops at the first read of at least PADDLE_GOOD_ENOUGH (each band
+ * is one model run, which is slow on phones).
  */
 export const PADDLE_BANDS: readonly (readonly [number, number])[] = [
-  [1, 0.5],
   [0.75, 0.5],
-  [0.6, 0.5],
-  [0.6, 0.35],
   [0.6, 0.65],
+  [0.6, 0.5],
+  [1, 0.5],
+  [0.6, 0.35],
 ]
+export const PADDLE_GOOD_ENOUGH = 0.8
 
 /**
  * PaddleOCR's own reading: the first 5 digits, left to right, of the surest
@@ -107,6 +109,7 @@ async function readWithPaddle(counter: HTMLCanvasElement, paddle: PaddleRecogniz
     const p = await paddle(band)
     const read = firstDigitsFromCtc(p, DIGITS, false) ?? firstDigitsFromCtc(p, DIGITS, true)
     if (!best || (read && (!best.read || read.confidence > best.read.confidence))) best = { read, raw: p.text }
+    if (best.read && best.read.confidence >= PADDLE_GOOD_ENOUGH) break
   }
   return best ?? { read: null, raw: '' }
 }

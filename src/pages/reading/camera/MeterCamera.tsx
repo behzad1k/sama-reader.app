@@ -76,6 +76,8 @@ const INITIAL_ZOOM = 2
 const RING = 2 * Math.PI * 48
 /** The model tuning panel (testing only) is shown with `?tune` in the address. */
 const SHOW_TUNING = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tune')
+/** `?debug`: a line under the camera with what each checked frame found (no tuning panel, nothing else changes). */
+const SHOW_DEBUG = SHOW_TUNING || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug'))
 
 type CameraStatus = 'idle' | 'starting' | 'live' | 'simulation' | 'unsupported' | CameraErrorKind
 type FeedKind = 'live' | 'simulation'
@@ -166,8 +168,10 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
    * confidence (full-resolution copy) — what the photo is taken from.
    */
   const framesRef = useRef<CountedFrames>(noFrames())
-  /** When the OCR model last read a number (for the digits pill). */
+  /** When the digits were last found in a checked frame (OCR read or digit band), for the digits pill. */
   const numberSeenRef = useRef(0)
+  /** `?debug` / `?tune`: what the last checked frame found, to diagnose on a phone. */
+  const [frameDebug, setFrameDebug] = useState<string | null>(null)
   const qrMatchRef = useRef(qrMatch)
   useEffect(() => {
     qrMatchRef.current = qrMatch
@@ -370,10 +374,17 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
           if (qrMatchRef.current === true && region) {
             // Is a number visible in the box in this very frame?
             const inBox = locateDigits(frame, s, region).inBox
+            const readStart = performance.now()
             const reads = await readNumber(frame, region)
             const confidence = Math.max(0, reads?.paddle?.confidence ?? 0, reads?.tesseract?.confidence ?? 0)
             const read = !!(reads?.paddle || reads?.tesseract)
-            if (read) numberSeenRef.current = performance.now()
+            if (read || inBox) numberSeenRef.current = performance.now()
+            if (SHOW_DEBUG) {
+              const value = reads?.paddle?.value ?? reads?.tesseract?.value
+              setFrameDebug(
+                `frames ${framesRef.current.count + (read || inBox ? 1 : 0)}/${FRAMES_NEEDED} · OCR ${value ? `${value} ${Math.round(confidence * 100)}%` : reads ? 'none' : 'not ready'} in ${Math.round(performance.now() - readStart)} ms · band ${inBox ? 'in box' : 'no'}`,
+              )
+            }
             if (!capturedRef.current && (read || inBox)) {
               const counted = framesRef.current
               counted.count++
@@ -677,6 +688,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
         )}
       </div>
 
+      {SHOW_DEBUG && frameDebug && <p dir="ltr" className="mt-3 w-full rounded-[10px] bg-black/80 px-3 py-2 font-mono text-[11px] leading-5 text-white">{frameDebug}</p>}
       {SHOW_TUNING && <ScanTuningPanel scan={liveScan} className="mt-4 w-full" />}
     </div>
   )
