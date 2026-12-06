@@ -29,17 +29,17 @@ export const DIGIT_LOCATOR = {
   windowX: 0.03,
   windowY: 0.04,
   /** A pixel is "text-like" when this share of its window is edges. */
-  minDensity: 0.12,
+  minDensity: 0.18,
   /** Edge threshold: mean + this × std of the gradient, kept within [min, max]. */
   thresholdStd: 0.6,
-  thresholdMin: 12,
+  thresholdMin: 18,
   thresholdMax: 55,
   /** Gaps between neighbouring digits up to this share of the work width are bridged. */
   bridgeGap: 0.06,
   /** A row belongs to the band when its longest run is at least this share of the work width. */
-  minRunShare: 0.1,
+  minRunShare: 0.18,
   /** Band shape (width / height). */
-  minAspect: 1.2,
+  minAspect: 1.8,
   maxAspect: 16,
   /** Digits may stick out of the box by this share of its size and still count as inside. */
   toleranceX: 0.05,
@@ -56,6 +56,8 @@ export type DigitPlacement = {
   found: boolean
   /** It lies entirely inside the box (and is a sensible size and straight). */
   inside: boolean
+  /** Its centre is inside the box and it isn't wider than the box (any tilt or smaller size). */
+  inBox: boolean
   tooClose: boolean
   tooFar: boolean
   tilted: boolean
@@ -64,7 +66,7 @@ export type DigitPlacement = {
   strip: Rect | null
 }
 
-const NOT_FOUND: DigitPlacement = { found: false, inside: false, tooClose: false, tooFar: false, tilted: false, angleDeg: 0, strip: null }
+const NOT_FOUND: DigitPlacement = { found: false, inside: false, inBox: false, tooClose: false, tooFar: false, tilted: false, angleDeg: 0, strip: null }
 
 let work: HTMLCanvasElement | null = null
 
@@ -239,9 +241,13 @@ export function locateDigits(source: CanvasImageSource, size: { width: number; h
   const tilted = Math.abs(angle) > cfg.maxTiltDeg
   const within =
     best.left >= boxW.x - tolX && best.right <= boxW.x + boxW.w + tolX && best.top >= boxW.y - tolY && best.bottom <= boxW.y + boxW.h + tolY
+  const cx = (best.left + best.right) / 2
+  const cy = (best.top + best.bottom) / 2
+  const centred = cx >= boxW.x && cx <= boxW.x + boxW.w && cy >= boxW.y && cy <= boxW.y + boxW.h
   return {
     found: true,
     inside: within && !tooClose && !tooFar && !tilted,
+    inBox: centred && !tooClose,
     tooClose,
     tooFar,
     tilted,

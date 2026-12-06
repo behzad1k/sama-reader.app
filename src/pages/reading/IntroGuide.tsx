@@ -75,12 +75,15 @@ function Tip({ icon, n, children }: { icon: ReactNode; n: string; children: Reac
 /** A clean meter: counter digits framed by the orange box, and its QR sticker marked separately. */
 function MeterIllustration() {
   const qr = useMemo(() => encodeNumericQr('2520000001'), [])
-  const qrSize = 50
+  const qrSize = 34
   const quiet = 2
   const cell = qrSize / (qr.length + quiet * 2)
   const digits = ['0', '1', '2', '3', '4', '5', '7']
+  // The QR sticker sits on the meter face, under the counter window.
+  const qrX = 160 - qrSize / 2
+  const qrY = 86
   return (
-    <svg viewBox="0 0 320 150" className="block h-auto w-full" role="img" aria-label="نمونه عکس کنتور: ارقام داخل کادر نارنجی و QR Code قابل مشاهده">
+    <svg viewBox="0 0 320 172" className="block h-auto w-full" role="img" aria-label="نمونه عکس کنتور: ارقام داخل کادر نارنجی و QR Code زیر آن قابل مشاهده">
       <defs>
         <radialGradient id="face" cx="50%" cy="40%" r="60%">
           <stop offset="0" stopColor="#ffffff" />
@@ -88,44 +91,46 @@ function MeterIllustration() {
         </radialGradient>
       </defs>
       {/* Pipe and meter body */}
-      <rect x="0" y="86" width="320" height="22" fill="#c9cfdd" />
-      <circle cx="128" cy="78" r="66" fill="#1e2b4f" />
-      <circle cx="128" cy="78" r="58" fill="url(#face)" />
-      <text x="128" y="45" textAnchor="middle" fontSize="7" fill="#5a6378" fontFamily="system-ui, sans-serif">
+      <rect x="0" y="98" width="320" height="22" fill="#c9cfdd" />
+      <circle cx="160" cy="86" r="80" fill="#1e2b4f" />
+      <circle cx="160" cy="86" r="72" fill="url(#face)" />
+      <text x="160" y="34" textAnchor="middle" fontSize="7" fill="#5a6378" fontFamily="system-ui, sans-serif">
         m³ · CLASS B
       </text>
       {/* Counter window: black drums and red decimals */}
-      <rect x="84" y="60" width="88" height="24" rx="3" fill="#111518" />
+      <rect x="116" y="44" width="88" height="24" rx="3" fill="#111518" />
       {digits.map((d, i) => (
         <g key={i}>
-          <rect x={86 + i * 12.2} y="62" width="10.6" height="20" rx="1.5" fill={i >= 5 ? '#b3261e' : '#20262b'} />
-          <text x={91.3 + i * 12.2} y="77" textAnchor="middle" fontSize="13" fontWeight="700" fill="#ffffff" fontFamily="Arial, sans-serif">
+          <rect x={118 + i * 12.2} y="46" width="10.6" height="20" rx="1.5" fill={i >= 5 ? '#b3261e' : '#20262b'} />
+          <text x={123.3 + i * 12.2} y="61" textAnchor="middle" fontSize="13" fontWeight="700" fill="#ffffff" fontFamily="Arial, sans-serif">
             {d}
           </text>
         </g>
       ))}
       {/* The orange box, exactly around the digits */}
-      <rect x="78" y="54" width="100" height="36" rx="5" fill="none" stroke="#F36F21" strokeWidth="3" />
-      <circle cx="150" cy="108" r="8" fill="#ffffff" stroke="#9aa3b8" strokeWidth="1.2" />
-      <path d="M150 108 L150 101" stroke="#c21d1d" strokeWidth="1.6" strokeLinecap="round" />
-      {/* Caption: digits */}
-      <path d="M128 54 L128 30" stroke="#F36F21" strokeWidth="1.2" strokeDasharray="2 2" />
-      <rect x="92" y="14" width="72" height="17" rx="8.5" fill="#F36F21" />
-      <text x="128" y="26" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
+      <rect x="110" y="38" width="100" height="36" rx="5" fill="none" stroke="#F36F21" strokeWidth="3" />
+      {/* Small dial */}
+      <circle cx="116" cy="112" r="8" fill="#ffffff" stroke="#9aa3b8" strokeWidth="1.2" />
+      <path d="M116 112 L116 105" stroke="#c21d1d" strokeWidth="1.6" strokeLinecap="round" />
+      {/* QR sticker under the counter, marked separately */}
+      <rect x={qrX - 5} y={qrY - 5} width={qrSize + 10} height={qrSize + 10} rx="5" fill="none" stroke="#1e2b4f" strokeWidth="1.5" strokeDasharray="4 3" />
+      <rect x={qrX} y={qrY} width={qrSize} height={qrSize} rx="2" fill="#ffffff" stroke="#d6dbe7" />
+      {qr.flatMap((row, r) =>
+        row.map((dark, c) =>
+          dark ? <rect key={`${r}-${c}`} x={qrX + (c + quiet) * cell} y={qrY + (r + quiet) * cell} width={cell + 0.05} height={cell + 0.05} fill="#111518" /> : null,
+        ),
+      )}
+      {/* Captions: digits on the left, QR Code on the right */}
+      <path d="M110 56 L84 56" stroke="#F36F21" strokeWidth="1.2" strokeDasharray="2 2" />
+      <rect x="10" y="47.5" width="74" height="17" rx="8.5" fill="#F36F21" />
+      <text x="47" y="59.5" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff">
         ارقام کنتور
       </text>
-      {/* QR sticker on the meter, marked separately */}
-      <g transform="translate(234 46)">
-        <rect x="-7" y="-7" width={qrSize + 14} height={qrSize + 14} rx="6" fill="none" stroke="#1e2b4f" strokeWidth="1.6" strokeDasharray="4 3" />
-        <rect width={qrSize} height={qrSize} rx="2" fill="#ffffff" stroke="#d6dbe7" />
-        {qr.flatMap((row, r) =>
-          row.map((dark, c) => (dark ? <rect key={`${r}-${c}`} x={(c + quiet) * cell} y={(r + quiet) * cell} width={cell + 0.05} height={cell + 0.05} fill="#111518" /> : null)),
-        )}
-        <rect x="-1" y={qrSize + 12} width={qrSize + 2} height="17" rx="8.5" fill="#1e2b4f" />
-        <text x={qrSize / 2} y={qrSize + 24} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff" fontFamily="system-ui, sans-serif">
-          QR Code
-        </text>
-      </g>
+      <path d={`M${qrX + qrSize + 5} ${qrY + qrSize / 2} L240 ${qrY + qrSize / 2}`} stroke="#1e2b4f" strokeWidth="1.2" strokeDasharray="2 2" />
+      <rect x="240" y={qrY + qrSize / 2 - 8.5} width="68" height="17" rx="8.5" fill="#1e2b4f" />
+      <text x="274" y={qrY + qrSize / 2 + 3.5} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#ffffff" fontFamily="system-ui, sans-serif">
+        QR Code
+      </text>
     </svg>
   )
 }

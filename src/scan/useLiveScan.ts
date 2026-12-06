@@ -35,6 +35,8 @@ export type TopReads = Record<ModelId, ModelRead[]>
 export type ScanResult = { winner: Winner | null; candidates: Candidate[]; durationMs: number }
 
 const EMPTY_TOPS: TopReads = { paddle: [], tesseract: [] }
+/** A read at least this sure counts as "a number is in the box" (filters noise read from texture). */
+export const NUMBER_SEEN_MIN_CONFIDENCE = 0.3
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
@@ -61,7 +63,7 @@ export type LiveScan = {
    * `low` guess, else null. Kept across `restart`; cleared when the scan stops.
    */
   guess: Guess | null
-  /** performance.now() of the last frame in which either model read a number (any confidence); 0 = none. */
+  /** performance.now() of the last frame in which a model read a number (≥ NUMBER_SEEN_MIN_CONFIDENCE); 0 = none. */
   numberSeenAt: () => number
   /** Clears the result and scans again. */
   restart: () => void
@@ -96,7 +98,7 @@ export function useLiveScan(
     const now = performance.now()
     const kept = recent.current.filter((f) => now - f.at <= SUGGESTION_RULE.windowMs)
     if (reads) kept.push({ at: now, reads })
-    if (reads?.paddle || reads?.tesseract) numberSeen.current = now
+    if ([reads?.paddle, reads?.tesseract].some((r) => r && r.confidence >= NUMBER_SEEN_MIN_CONFIDENCE)) numberSeen.current = now
     recent.current = kept
     const next = pickGuess(kept.map((f) => f.reads))
     setGuess((prev) => (prev?.value === next?.value && prev?.level === next?.level && prev?.confidence === next?.confidence ? prev : next))

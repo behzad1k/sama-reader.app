@@ -5,9 +5,9 @@
  * Two independent, mandatory conditions (client brief §5):
  *   1. the meter's QR code is READ (anywhere in the whole camera frame) and the
  *      server confirms it is this subscription's meter (`qrMatch`, from the parent);
- *   2. a number is seen in / near the orange box — any number: a digit-like band
- *      found in the image (`@/scan/digitLocator`, any size or tilt) or a number
- *      read by either OCR model in the last NUMBER_SEEN_MS.
+ *   2. a number is in the orange box — a digit band found in the image with its
+ *      centre in the box (`@/scan/digitLocator`, any tilt, may be smaller), or a
+ *      number read by the OCR model in the last NUMBER_SEEN_MS.
  * Light / steadiness / sharpness (`analyzeFrame`) only give hints; at zero the
  * photo waits (up to STEADY_WAIT_MS) for a steady frame.
  *
@@ -412,12 +412,12 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       const quality: QualityCondition =
         q.issue === 'dark' ? 'dark' : hazyTicks >= HAZY_TICKS_FOR_DIRTY_LENS ? 'dirtyLens' : q.issue === 'motion' || q.issue === 'blur' ? 'blurry' : 'ok'
 
-      // Digits: any number near the box — a digit-like band in the image, or a recent OCR read.
+      // Digits: a digit band centred in the box, or a recent OCR read of a number.
       const size = sourceSize(source)
       const found = locateDigits(source, size, region)
       setPlacement(found)
       const seenAt = scanRef.current?.numberSeenAt() ?? 0
-      const digitsState: DigitsCondition = found.found || (seenAt > 0 && now - seenAt < NUMBER_SEEN_MS) ? 'ok' : 'missing'
+      const digitsState: DigitsCondition = found.inBox || (seenAt > 0 && now - seenAt < NUMBER_SEEN_MS) ? 'ok' : 'missing'
 
       // QR: read recently and confirmed by the server?
       const qr = qrRef.current
