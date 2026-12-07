@@ -62,7 +62,7 @@ export function TermsModal({ open, onClose, onAccept }: Props) {
         <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div>
             <h2 id="terms-title" className="text-[17px] font-bold text-ink">
-              شرایط و قوانین خوداظهاری قرائت
+              شرایط و قوانین خوداظهاری کنتور
             </h2>
             <p className="mt-0.5 text-[11.5px] text-mute">نسخه {TERMS_VERSION}</p>
           </div>

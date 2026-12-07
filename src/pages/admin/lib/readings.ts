@@ -43,7 +43,7 @@ export function isNewRecord(s: Submission): boolean {
   return s.previousReading == null
 }
 
-export const NEW_RECORD_LABEL = 'جدید · بدون قرائت قبلی'
+export const NEW_RECORD_LABEL = 'جدید · بدون کنتورخوانی قبلی'
 
 export type Flag = 'lower' | 'high' | 'manual' | 'corrected' | 'lowConfidence'
 export type FlagTone = 'danger' | 'warn' | 'brand'
@@ -62,10 +62,10 @@ export function flagsOf(s: Submission): Flag[] {
 }
 
 export const FLAGS: Record<Flag, { label: string; tone: FlagTone }> = {
-  lower: { label: 'کمتر از قرائت قبلی', tone: 'danger' },
+  lower: { label: 'کمتر از کنتورخوانی قبلی', tone: 'danger' },
   high: { label: 'مصرف غیرعادی', tone: 'warn' },
   manual: { label: 'ورود دستی', tone: 'brand' },
-  corrected: { label: 'اصلاح‌شده توسط مشترک', tone: 'brand' },
+  corrected: { label: 'اصلاح‌شده از سوی مشترک', tone: 'brand' },
   lowConfidence: { label: 'اطمینان پایین OCR', tone: 'warn' },
 }
 
@@ -74,7 +74,7 @@ export const FLAG_ORDER = Object.keys(FLAGS) as Flag[]
 /** Longer explanation of each flag, shown in the review drawer. */
 export const FLAG_EXPLANATIONS: Record<Flag, string> = {
   lower:
-    'عدد ثبت‌شده از قرائت قبلی کمتر است: یا یک رقم اشتباه است، یا کنتور از صفر شروع شده یا تعویض شده.',
+    'عدد ثبت‌شده از کنتورخوانی قبلی کمتر است: یا یک رقم اشتباه است، یا کنتور از صفر شروع شده یا تعویض شده.',
   high: 'مصرف این دوره خیلی بیشتر از میانگین دوره‌های قبلی همین مشترک است.',
   manual: 'مشترک عدد را خودش وارد کرده و سامانه آن را از عکس نخوانده است. عدد را با عکس مقایسه کنید.',
   corrected: 'مشترک عددی را که سامانه خوانده بود تغییر داده است.',
@@ -83,10 +83,10 @@ export const FLAG_EXPLANATIONS: Record<Flag, string> = {
 
 export const REJECT_REASONS = [
   'عکس ناخوانا است',
-  'عدد ثبت‌شده با عکس مغایرت دارد',
+  'عدد ثبت‌شده با عکس همخوانی ندارد',
   'عکس متعلق به کنتور این اشتراک نیست',
   'عکس از روی صفحه یا عکس دیگر گرفته شده',
-  'نیاز به قرائت حضوری مأمور',
+  'نیاز به کنتورخوانی حضوری مأمور',
 ]
 
 export const STATUS_LABELS: Record<SubmissionStatus, string> = {

@@ -70,7 +70,7 @@ export function LinksPanel({ onAuthError }: { onAuthError: (state: AuthState) =>
       <div className="rounded-[14px] border border-line bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-[15px] font-bold text-ink">لینک‌های اختصاصی قرائت</h2>
+            <h2 className="text-[15px] font-bold text-ink">لینک‌های اختصاصی کنتورخوانی</h2>
             <p className="mt-1 text-[12.5px] text-mute">
               هنوز سرویس پیامک وصل نیست؛ متن پیامک هر اشتراک را از اینجا کپی کنید. لینک تازه، لینک قبلی همان اشتراک را باطل می‌کند.
             </p>
@@ -152,7 +152,7 @@ export function LinksPanel({ onAuthError }: { onAuthError: (state: AuthState) =>
                   ) : l.state === 'active' ? (
                     <span className="text-ink">فعال</span>
                   ) : l.state === 'expired' ? (
-                    <span className="text-amber">منقضی</span>
+                    <span className="text-amber">تمام‌شده</span>
                   ) : (
                     <span className="text-mute">بدون لینک</span>
                   )}

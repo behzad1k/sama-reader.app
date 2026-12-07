@@ -127,7 +127,7 @@ export type UploadPhotoInput = {
   suggestion: ReadingSuggestion | null
 }
 
-/** What the reading flow sends on «تأیید و ثبت قرائت». */
+/** What the reading flow sends on «تأیید و ثبت کنتورخوانی». */
 export type SubmitReadingInput = {
   photoId: string
   reading: string

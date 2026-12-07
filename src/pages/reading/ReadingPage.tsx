@@ -31,7 +31,7 @@ const RECOGNIZE_TIMEOUT_MS = 4000
 const VIEWFINDER_SIZE = 'min(80vw, 320px, max(180px, calc(100dvh - 345px)))'
 const PHOTO_SIZE = 'min(64vw, 260px, max(150px, calc(100dvh - 400px)))'
 
-const MISMATCH_TEXT = 'این کنتور با شماره اشتراک شما مطابقت ندارد. لطفاً کنتور صحیح را بررسی کنید.'
+const MISMATCH_TEXT = 'این کنتور با شماره اشتراک شما همخوانی ندارد. لطفاً کنتور درست را بررسی کنید.'
 
 type Step = 'photo' | 'number'
 
@@ -78,7 +78,7 @@ type Props = {
  *    code is confirmed and the digits are inside the orange box. The photo is
  *    saved on the server right away, then the page moves on.
  * 2. Number — «عدد پیشنهادی ما» (filled in only when tapped) or typing, the
- *    terms, «تأیید و ثبت قرائت» → success page.
+ *    terms, «تأیید و ثبت کنتورخوانی» → success page.
  */
 export function ReadingPage({ session, onHelp, onLinkProblem }: Props) {
   const { token, subscription } = session

@@ -52,7 +52,7 @@ const TOKEN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024
 const PHOTO_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const PHOTO_LINK_TTL = 6 * 3600
-const SMS_TEMPLATE = 'مشترک گرامی، لطفاً جهت ثبت قرائت کنتور آب خود، از طریق لینک اختصاصی زیر اقدام کنید:\n{url}\n\nYOOZMETERS'
+const SMS_TEMPLATE = 'مشترک گرامی، لطفاً برای ثبت کنتورخوانی آب خود، لینک اختصاصی زیر را باز کنید:\n{url}\n\nYOOZMETERS'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })

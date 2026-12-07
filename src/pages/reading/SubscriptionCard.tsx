@@ -29,7 +29,7 @@ export function SubscriptionCard({ subscription, onChange }: { subscription: Sub
         {subscription.address && <Row label="نشانی" value={subscription.address} />}
         {subscription.previousReading != null && (
           <Row
-            label="قرائت قبلی"
+            label="کنتورخوانی قبلی"
             value={
               <span dir="ltr" className="num tracking-[0.08em]">
                 {toFa(subscription.previousReading)}

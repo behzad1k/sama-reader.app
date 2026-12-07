@@ -4,7 +4,7 @@ import type { SubmitReadingResult } from '@/data/types'
 import { PageShell } from './components/AppHeader'
 
 /**
- * Success page after «تأیید و ثبت قرائت» (client brief §9): subscription
+ * Success page after «تأیید و ثبت کنتورخوانی» (client brief §9): subscription
  * number, final reading, date and time, tracking code. Also shown when the
  * link is opened again after this period's reading was submitted.
  */
@@ -17,11 +17,11 @@ export function SuccessPage({ receipt, alreadySubmitted = false }: { receipt: Su
             <circle cx="38" cy="38" r="33" fill="#E3F2EE" stroke="#16856D" strokeWidth="2.5" className="draw-circle" />
             <path d="M25 39.5 34 48 52 29" fill="none" stroke="#16856D" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" className="draw-check" />
           </svg>
-          <h1 className="mt-4 text-[19px] font-bold leading-8 text-navy">قرائت شما با موفقیت ثبت شد.</h1>
+          <h1 className="mt-4 text-[19px] font-bold leading-8 text-navy">کنتورخوانی شما با موفقیت ثبت شد.</h1>
           <p className="mt-2 max-w-[330px] text-[13.5px] leading-7 text-[#4A5054]">
             {alreadySubmitted
-              ? 'مشترک گرامی، قرائت کنتور این دوره قبلاً در سامانه ثبت شده است. از همکاری شما سپاسگزاریم.'
-              : 'مشترک گرامی، اطلاعات قرائت کنتور شما با موفقیت در سامانه ثبت شد. از همکاری شما سپاسگزاریم.'}
+              ? 'مشترک گرامی، کنتورخوانی این دوره قبلاً در سامانه ثبت شده است. از همکاری شما سپاسگزاریم.'
+              : 'مشترک گرامی، اطلاعات کنتورخوانی شما با موفقیت در سامانه ثبت شد. از همکاری شما سپاسگزاریم.'}
           </p>
         </div>
 
@@ -31,7 +31,7 @@ export function SuccessPage({ receipt, alreadySubmitted = false }: { receipt: Su
               {toFa(receipt.subscriptionId)}
             </span>
           </Row>
-          <Row label="عدد نهایی قرائت">
+          <Row label="عدد نهایی کنتور">
             <span dir="ltr" className="num text-[20px] font-bold tracking-[0.16em] text-ink">
               {toFa(receipt.reading)}
             </span>

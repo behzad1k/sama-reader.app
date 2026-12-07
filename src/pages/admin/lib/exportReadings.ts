@@ -18,7 +18,7 @@ const formatDateTime = (date?: Date) =>
 /** Writes the given submissions to an .xlsx file. Returns false if saving failed. */
 export function exportReadings(submissions: Submission[], filename: string): boolean {
   const data = buildXlsx({
-    name: 'قرائت‌ها',
+    name: 'کنتورخوانی‌ها',
     rtl: true,
     columns: [
       { header: 'شماره اشتراک', width: 14, text: true },
@@ -26,11 +26,11 @@ export function exportReadings(submissions: Submission[], filename: string): boo
       { header: 'ناحیه', width: 10 },
       { header: 'نوع اشتراک', width: 11 },
       { header: 'کد دوره', width: 10, text: true },
-      { header: 'قرائت قبلی', width: 12, text: true },
-      { header: 'قرائت نهایی', width: 12, text: true },
+      { header: 'کنتورخوانی قبلی', width: 12, text: true },
+      { header: 'کنتورخوانی نهایی', width: 12, text: true },
       { header: 'مصرف (متر مکعب)', width: 15 },
       { header: 'روش ثبت', width: 12 },
-      { header: 'عدد خوانده‌شده توسط سامانه', width: 22, text: true },
+      { header: 'عدد پیشنهادی سامانه', width: 22, text: true },
       { header: 'اطمینان سامانه', width: 13 },
       { header: 'هشدارها', width: 34 },
       { header: 'زمان ثبت', width: 18 },

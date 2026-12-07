@@ -13,7 +13,7 @@ type Props = {
   suggestion: ReadingSuggestion | null
   /** «استفاده از این عدد»: put the suggestion into the cells. */
   onUseSuggestion: () => void
-  /** Why the last «تأیید و ثبت قرائت» failed (e.g. offline); the data is kept for another try. */
+  /** Why the last «تأیید و ثبت کنتورخوانی» failed (e.g. offline); the data is kept for another try. */
   submitError?: string | null
   subscription: Subscription
   /** The meter photo (crop), shown so the digits can be copied from it. */
@@ -35,7 +35,7 @@ type Props = {
 /**
  * Step 2 (result page): the photo, «عدد پیشنهادی ما» (confident / to check /
  * couldn't detect — filled in only when tapped), the digit cells, terms, and
- * «تأیید و ثبت قرائت».
+ * «تأیید و ثبت کنتورخوانی».
  */
 export function ReadingConfirm(props: Props) {
   const { subscription, value, rolloverAck, submitting, agreed } = props
@@ -83,7 +83,7 @@ export function ReadingConfirm(props: Props) {
           />
           <span>
             <TriangleAlertIcon size={14} className="me-1 inline text-amber" />
-            از قرائت قبلی کمتر است. اگر کنتور تعویض شده، تیک بزنید.
+            از کنتورخوانی قبلی کمتر است. اگر کنتور تعویض شده، تیک بزنید.
           </span>
         </label>
       )}
@@ -128,7 +128,7 @@ export function ReadingConfirm(props: Props) {
           icon={<CheckIcon size={20} strokeWidth={2.4} />}
           className="mt-2"
         >
-          {submitting ? 'در حال ثبت…' : props.submitError ? 'تلاش دوباره' : 'تأیید و ثبت قرائت'}
+          {submitting ? 'در حال ثبت…' : props.submitError ? 'تلاش دوباره' : 'تأیید و ثبت کنتورخوانی'}
         </Button>
         {!complete && value.trim() !== '' && (
           <p className="mt-1.5 text-center text-[12px] text-mute">

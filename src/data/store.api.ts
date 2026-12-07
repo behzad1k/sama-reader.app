@@ -101,7 +101,7 @@ export async function uploadPhoto(token: string, input: UploadPhotoInput): Promi
   return res.photoId
 }
 
-/** «تأیید و ثبت قرائت»: returns the receipt (the same one again for a retried confirmation). */
+/** «تأیید و ثبت کنتورخوانی»: returns the receipt (the same one again for a retried confirmation). */
 export async function submitReading(token: string, input: SubmitReadingInput): Promise<SubmitReadingResult> {
   const res = await api.post<ApiReceipt>(path(token, '/readings'), input, { auth: false, timeoutMs: 30_000 }).catch(readingError)
   notify()

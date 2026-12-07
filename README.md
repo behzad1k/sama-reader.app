@@ -34,7 +34,7 @@ undefined-subscription links each get their own page.
 ## Flow (client brief)
 
 1. **Guide popup** (`IntroGuide.tsx`) before the camera: digits in the orange box,
-   QR code visible, camera access, three tips, «ورود به قرائت هوشمند».
+   QR code visible, camera access, three tips, «ورود به کنتورخوانی هوشمند».
    Camera refused → how to allow it again.
 2. **Smart camera** (`camera/MeterCamera.tsx`), live rear camera only. Two
    mandatory conditions, checked in the **same frame**:
@@ -50,7 +50,7 @@ undefined-subscription links each get their own page.
    confidence** — and saved on the server → next page. Light / steadiness /
    sharpness only give hints (`scan/guidance.ts`).
 3. **Result page**: «عدد پیشنهادی ما» (confident / to check / couldn't detect —
-   filled in only when tapped), typing, terms, «تأیید و ثبت قرائت».
+   filled in only when tapped), typing, terms, «تأیید و ثبت کنتورخوانی».
 4. **Success page**: subscription number, final reading, date and time, tracking code.
 
 OCR never gates anything. Offline: nothing is reported as saved; the photo id,

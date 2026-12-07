@@ -23,7 +23,7 @@ type State =
 /**
  * Subscriber app, from the personal link /r/{token}:
  * the link is checked → (already submitted: the receipt) → the guide popup
- * («ورود به قرائت هوشمند» asks for the camera) → the reading page.
+ * («ورود به کنتورخوانی هوشمند» asks for the camera) → the reading page.
  */
 export default function ReadingApp() {
   const { token = '' } = useParams()

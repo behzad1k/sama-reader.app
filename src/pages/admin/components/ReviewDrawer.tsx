@@ -67,7 +67,7 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
       className="fixed inset-0 z-40 flex justify-end"
       role="dialog"
       aria-modal="true"
-      aria-label={`بررسی قرائت اشتراک ${s.subscriptionId}`}
+      aria-label={`بررسی کنتورخوانی اشتراک ${s.subscriptionId}`}
     >
       <div className="anim-fade absolute inset-0 bg-ink-950/40" onClick={onClose} aria-hidden="true" />
       <div
@@ -139,9 +139,9 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
               </figcaption>
             </figure>
             <div className="flex flex-col gap-2.5">
-              <ReadingField label="عدد ثبت‌شده توسط مشترک" value={s.approvedReading ?? s.reading} strong />
+              <ReadingField label="عدد ثبت‌شده از سوی مشترک" value={s.approvedReading ?? s.reading} strong />
               <ReadingField
-                label="خوانده‌شده توسط سامانه"
+                label="پیشنهاد سامانه"
                 value={s.ocrReading ?? '—'}
                 hint={s.ocrConfidence !== null ? `اطمینان ${toFa(Math.round(s.ocrConfidence * 100))}٪` : 'ورود دستی'}
                 muted={!s.ocrReading}
@@ -149,12 +149,12 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
               />
               {isNewRecord(s) ? (
                 <div className="rounded-[10px] border border-brand-100 bg-brand-50 px-3 py-2">
-                  <p className="text-[11px] text-mute">قرائت قبلی</p>
+                  <p className="text-[11px] text-mute">کنتورخوانی قبلی</p>
                   <p className="mt-0.5 text-[13px] font-semibold text-brand">{NEW_RECORD_LABEL}</p>
-                  <p className="text-[11px] text-mute">اولین قرائت ثبت‌شده برای این اشتراک است.</p>
+                  <p className="text-[11px] text-mute">اولین کنتورخوانی ثبت‌شده برای این اشتراک است.</p>
                 </div>
               ) : (
-                <ReadingField label="قرائت قبلی" value={s.previousReading ?? ''} />
+                <ReadingField label="کنتورخوانی قبلی" value={s.previousReading ?? ''} />
               )}
               <div className="rounded-[10px] border border-line bg-white px-3 py-2">
                 <p className="text-[11px] text-mute">مصرف این دوره</p>
@@ -223,7 +223,7 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
               )}
             >
               <p className="text-[13px] font-semibold text-ink">
-                {s.status === 'approved' ? 'تأیید شد' : 'رد شد'} توسط {s.reviewer}
+                {s.status === 'approved' ? 'تأیید شد' : 'رد شد'} از سوی {s.reviewer}
                 {s.reviewedAt && <span className="font-normal text-mute"> · {formatDate(s.reviewedAt)}</span>}
               </p>
               {s.approvedReading && s.approvedReading !== s.reading && (
@@ -320,7 +320,7 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
                 <NoteField value={note} onChange={setNote} />
                 <div className="grid grid-cols-2 gap-2">
                   <ActionButton tone="danger" onClick={() => onReject(reason, note || undefined)} icon={<XIcon size={18} />}>
-                    رد قرائت
+                    رد کنتورخوانی
                   </ActionButton>
                   <ActionButton tone="neutral" onClick={() => setMode('idle')}>
                     انصراف

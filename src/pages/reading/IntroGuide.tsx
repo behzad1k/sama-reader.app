@@ -6,7 +6,7 @@ import { ArrowLeftIcon, CameraIcon, FocusIcon, QrCodeIcon, SparklesIcon, SunIcon
 /**
  * The guide popup shown when the personal link opens, before the camera starts
  * (client brief §2): what to photograph (digits inside the orange box, the QR
- * code visible), camera access, three tips, and «ورود به قرائت هوشمند» — which
+ * code visible), camera access, three tips, and «ورود به کنتورخوانی هوشمند» — which
  * starts the rear camera (the browser asks for permission then).
  * White, brand orange and navy; fits a phone screen without scrolling.
  */
@@ -17,7 +17,7 @@ export function IntroGuide({ onStart }: { onStart: () => void }) {
         <h1 id="intro-title" className="text-[20px] font-bold leading-8 text-navy">
           مشترک گرامی
         </h1>
-        <p className="mt-0.5 text-[13.5px] leading-6 text-[#4A5054]">برای ثبت قرائت کنتور آب، لطفاً از کنتور خود طبق راهنمای زیر عکس بگیرید.</p>
+        <p className="mt-0.5 text-[13.5px] leading-6 text-[#4A5054]">برای ثبت کنتورخوانی آب، لطفاً از کنتور خود بر پایه راهنمای زیر عکس بگیرید.</p>
 
         <div className="mt-3 overflow-hidden rounded-[16px] bg-navy-50">
           <MeterIllustration />
@@ -51,7 +51,7 @@ export function IntroGuide({ onStart }: { onStart: () => void }) {
 
         <Button onClick={onStart} className="mt-4 shrink-0 text-[15.5px]">
           <span className="inline-flex items-center gap-2.5">
-            ورود به قرائت هوشمند
+            ورود به کنتورخوانی هوشمند
             <ArrowLeftIcon size={20} strokeWidth={2.4} />
           </span>
         </Button>

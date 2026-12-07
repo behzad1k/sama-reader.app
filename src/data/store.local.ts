@@ -206,7 +206,7 @@ export async function listLinks(): Promise<AdminLink[]> {
       state: 'active',
       token: DEMO_TOKEN,
       url,
-      smsText: `مشترک گرامی، لطفاً جهت ثبت قرائت کنتور آب خود، از طریق لینک اختصاصی زیر اقدام کنید:\n${url}\n\nYOOZMETERS`,
+      smsText: `مشترک گرامی، لطفاً برای ثبت کنتورخوانی آب خود، لینک اختصاصی زیر را باز کنید:\n${url}\n\nYOOZMETERS`,
       expiresAt: new Date(Date.now() + 14 * 864e5),
       sentAt: null,
       submitted: !!standing(),

@@ -180,7 +180,7 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
   const approveMany = (ids: string[]) => {
     applyReview(ids, { status: 'approved' })
     setSelected(new Set())
-    showToast(`${toFa(ids.length)} قرائت تأیید شد`)
+    showToast(`${toFa(ids.length)} کنتورخوانی تأیید شد`)
   }
 
   const exportExcel = (which: 'current' | 'approved') => {
@@ -228,7 +228,7 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
             <nav className="flex items-center gap-1 rounded-[10px] bg-paper p-1 text-[12.5px] font-medium" aria-label="بخش‌ها">
               {(
                 [
-                  ['readings', 'قرائت‌ها', '/admin'],
+                  ['readings', 'کنتورخوانی‌ها', '/admin'],
                   ['links', 'لینک‌های پیامک', '/admin/links'],
                 ] as const
               ).map(([key, label, to]) => (
@@ -264,7 +264,7 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
         ) : (
         <>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-          <StatCard label="کل قرائت‌ها" value={stats.total} active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
+          <StatCard label="کل کنتورخوانی‌ها" value={stats.total} active={statusFilter === 'all'} onClick={() => setStatusFilter('all')} />
           <StatCard
             label="در انتظار بررسی"
             value={stats.pending}
@@ -506,7 +506,7 @@ function AdminSignIn({
         }}
       >
         <Logo />
-        <h1 className="mt-5 text-[18px] font-bold text-ink">ورود به پنل بررسی قرائت‌ها</h1>
+        <h1 className="mt-5 text-[18px] font-bold text-ink">ورود به پنل بررسی کنتورخوانی‌ها</h1>
         {unconfigured ? (
           <p className="mt-3 text-[13px] leading-7 text-[#6B4A06]">
             رمز پنل روی سرور تنظیم نشده است. متغیر ADMIN_PASSWORD را در تنظیمات Netlify اضافه کنید.

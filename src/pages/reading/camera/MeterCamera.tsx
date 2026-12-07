@@ -724,7 +724,7 @@ function CameraProblem({ denied, message, onRetry, onDemo }: { denied: boolean; 
       </div>
       {denied ? (
         <div className="mt-3 space-y-2.5 text-[13px] leading-6 text-[#4A5054]">
-          <p>برای ثبت قرائت، سامانه به دوربین گوشی نیاز دارد. دسترسی را دوباره فعال کنید:</p>
+          <p>برای ثبت کنتورخوانی، سامانه به دوربین گوشی نیاز دارد. دسترسی را دوباره فعال کنید:</p>
           <p className="flex gap-2 rounded-[10px] bg-paper px-3 py-2">
             <SettingsIcon size={16} className="mt-1 shrink-0 text-navy" />
             <span>

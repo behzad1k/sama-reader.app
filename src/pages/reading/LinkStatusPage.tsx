@@ -33,8 +33,8 @@ function StatusCard({ icon, tone, title, children, action }: { icon: ReactNode; 
 /** /, /request or any address without a personal link. */
 export function NoLinkPage() {
   return (
-    <StatusCard icon={<SmartphoneIcon size={28} />} tone="navy" title="ثبت قرائت کنتور آب">
-      برای ثبت قرائت، لینک اختصاصی‌ای را که برایتان پیامک شده است باز کنید.
+    <StatusCard icon={<SmartphoneIcon size={28} />} tone="navy" title="ثبت کنتورخوانی آب">
+      برای ثبت کنتورخوانی، لینک اختصاصی‌ای را که برایتان پیامک شده است باز کنید.
     </StatusCard>
   )
 }
@@ -84,7 +84,7 @@ function ExpiredLink({ token, canRenew }: { token: string; canRenew: boolean }) 
   if (state === 'sent') {
     return (
       <StatusCard icon={<CheckIcon size={28} strokeWidth={2.6} />} tone="brand" title="لینک جدید ارسال شد">
-        لینک جدید ثبت قرائت برای شما پیامک شد. لطفاً از همان لینک استفاده کنید.
+        لینک جدید ثبت کنتورخوانی برای شما پیامک شد. لطفاً از همان لینک استفاده کنید.
       </StatusCard>
     )
   }
@@ -92,7 +92,7 @@ function ExpiredLink({ token, canRenew }: { token: string; canRenew: boolean }) 
     <StatusCard
       icon={<ClockIcon size={28} />}
       tone="brand"
-      title="لینک منقضی شده است"
+      title="مهلت لینک تمام شده است"
       action={
         canRenew || state !== 'idle' ? (
           <>

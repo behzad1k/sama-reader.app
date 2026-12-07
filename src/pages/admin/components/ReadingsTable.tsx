@@ -34,7 +34,7 @@ export function ReadingsTable({ rows, flags, selected, openId, onToggle, onToggl
             </th>
             <HeaderCell>عکس</HeaderCell>
             <HeaderCell>اشتراک</HeaderCell>
-            <HeaderCell>قرائت قبلی ← جدید</HeaderCell>
+            <HeaderCell>کنتورخوانی قبلی ← جدید</HeaderCell>
             <HeaderCell>مصرف</HeaderCell>
             <HeaderCell>روش ثبت</HeaderCell>
             <HeaderCell>هشدارها</HeaderCell>
