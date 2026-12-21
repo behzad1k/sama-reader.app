@@ -1,57 +1,30 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Logo } from '@/components/Logo'
 import { Button } from './components/Button'
+import { NextStepPicture, TypeDigitsPicture, ViewfinderPicture } from './GuidePictures'
 import {
   ArrowRightIcon,
-  CameraIcon,
-  CheckIcon,
   ChevronDownIcon,
   FocusIcon,
   HandIcon,
-  LockIcon,
-  PencilIcon,
   SunIcon,
   TriangleAlertIcon,
 } from './icons'
 
-const STEP_NUMBERS = ['۱', '۲', '۳', '۴', '۵', '۶']
+const STEP_NUMBERS = ['۱', '۲', '۳']
 
-const STEPS: { icon: ReactNode; title: string; text: string }[] = [
-  {
-    icon: <LockIcon size={18} />,
-    title: 'شماره اشتراک را وارد کنید',
-    text: 'شماره ۸ رقمی اشتراک را از روی قبض آب وارد کنید و «ادامه» را بزنید.',
-  },
-  {
-    icon: <CameraIcon size={18} />,
-    title: 'اجازه دوربین را بدهید',
-    text: 'دوربین خودش باز می‌شود. وقتی مرورگر پرسید، اجازه استفاده از دوربین را بدهید.',
-  },
-  {
-    icon: <FocusIcon size={18} />,
-    title: 'از کنتور عکس بگیرید',
-    text: 'گوشی را روبه‌روی کنتور بگیرید تا ارقام کنتور داخل کادر نارنجی باشند و «عکس بگیر» را بزنید. اگر عکس واضح نشد، «عکس دوباره» را بزنید.',
-  },
-  {
-    icon: <PencilIcon size={18} />,
-    title: 'عدد کنتور را وارد کنید',
-    text: '«ادامه» را بزنید و ارقام سیاه کنتور را از چپ به راست در خانه‌ها تایپ کنید. عکسی که گرفتید بالای خانه‌ها نمایش داده می‌شود تا با آن مقایسه کنید.',
-  },
-  {
-    icon: <CheckIcon size={18} />,
-    title: 'قوانین را بپذیرید و ثبت کنید',
-    text: 'تیک موافقت با شرایط و قوانین را بزنید و «ثبت کنتورخوانی» را بزنید. کد پیگیری را نگه دارید.',
-  },
+/** Picture-first steps: what the subscriber actually does, one short line each. */
+const STEPS: { picture: ReactNode; text: string }[] = [
+  { picture: <ViewfinderPicture good />, text: 'کادر نارنجی را روی ارقام کنتور بگذارید؛ QR کنتور هم در تصویر باشد.' },
+  { picture: <NextStepPicture />, text: 'وقتی دکمه نارنجی شد، «رفتن به مرحله بعد» را بزنید.' },
+  { picture: <TypeDigitsPicture />, text: 'ارقام سیاه را وارد کنید و ثبت کنید.' },
 ]
 
 const PHOTO_TIPS: { icon: ReactNode; text: string }[] = [
-  {
-    icon: <SunIcon size={17} />,
-    text: 'در نور کافی عکس بگیرید. اگر جای کنتور تاریک است، چراغ‌قوه را روشن کنید.',
-  },
-  { icon: <TriangleAlertIcon size={17} />, text: 'اگر انعکاس نور روی شیشه افتاد، گوشی را کمی کج کنید.' },
-  { icon: <HandIcon size={17} />, text: 'گوشی را چند لحظه ثابت نگه دارید تا عکس واضح شود.' },
-  { icon: <FocusIcon size={17} />, text: 'اگر شیشه کنتور کثیف است، پیش از عکاسی آن را با دستمال تمیز کنید.' },
+  { icon: <SunIcon size={17} />, text: 'نور کافی' },
+  { icon: <HandIcon size={17} />, text: 'گوشی ثابت' },
+  { icon: <FocusIcon size={17} />, text: 'شیشه تمیز' },
+  { icon: <TriangleAlertIcon size={17} />, text: 'بدون انعکاس' },
 ]
 
 const FAQ: { q: string; a: string }[] = [
@@ -61,7 +34,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'کدام ارقام کنتور را باید وارد کنم؟',
-    a: 'فقط ارقام داخل پنجره اصلی کنتور که «متر مکعب» را نشان می‌دهند. ارقام قرمز و عقربه‌های کوچک، اعشار هستند و لازم نیست.',
+    a: 'فقط ارقام سیاه (۴ یا ۵ رقم). ارقام قرمز و عقربه‌ها لازم نیستند.',
   },
   {
     q: 'عدد جدید از کنتورخوانی قبلی کمتر است.',
@@ -128,29 +101,19 @@ export function HelpGuide({ onClose }: { onClose: () => void }) {
           <h1 id="help-title" className="text-[24px] font-bold text-ink">
             راهنمای ثبت کنتورخوانی
           </h1>
-          <p className="mt-1.5 text-[14px] leading-7 text-[#5B5F61]">
-            کنتورخوانی آب با یوز کمتر از یک دقیقه طول می‌کشد.
-          </p>
+          <p className="mt-1.5 text-[14px] leading-7 text-[#5B5F61]">کمتر از یک دقیقه.</p>
 
           <section className="mt-6" aria-labelledby="h-steps">
             <h2 id="h-steps" className="text-[16px] font-bold text-ink">
               مراحل کار
             </h2>
-            <ol className="mt-3 rounded-[14px] border border-line bg-white p-4">
+            <ol className="mt-3 grid gap-3">
               {STEPS.map((step, i) => (
-                <li key={step.title} className="relative flex gap-3.5 pb-5 last:pb-0">
-                  {i < STEPS.length - 1 && (
-                    <span className="absolute start-[17px] top-10 h-[calc(100%-36px)] w-px bg-line" />
-                  )}
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-brand-50 text-brand">
-                    {step.icon}
-                  </span>
-                  <div className="pt-1">
-                    <p className="text-[14.5px] font-semibold text-ink">
-                      <span className="num me-1 text-brand">{STEP_NUMBERS[i]}.</span> {step.title}
-                    </p>
-                    <p className="mt-1 text-[13px] leading-[1.9] text-[#5B5F61]">{step.text}</p>
-                  </div>
+                <li key={step.text} className="grid grid-cols-[120px_1fr] items-center gap-3.5 rounded-[14px] border border-line bg-white p-3">
+                  <div className="overflow-hidden rounded-[12px] bg-paper p-1.5">{step.picture}</div>
+                  <p className="text-[14px] font-semibold leading-7 text-ink">
+                    <span className="num me-1 text-brand">{STEP_NUMBERS[i]}.</span> {step.text}
+                  </p>
                 </li>
               ))}
             </ol>
@@ -162,20 +125,7 @@ export function HelpGuide({ onClose }: { onClose: () => void }) {
             </h2>
             <div className="mt-3 rounded-[14px] border border-line bg-white p-4">
               <MeterDiagram />
-              <ul className="mt-3 space-y-2 text-[13px] leading-[1.9] text-[#5B5F61]">
-                <li className="flex gap-2">
-                  <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-brand" /> فقط ارقام داخل پنجره اصلی (متر مکعب) را
-                  بخوانید.
-                </li>
-                <li className="flex gap-2">
-                  <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#C9C5C1]" /> ارقام قرمز و عقربه‌های کوچک لازم
-                  نیستند.
-                </li>
-                <li className="flex gap-2">
-                  <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#C9C5C1]" /> صفرهای اول عدد را هم حساب کنید؛
-                  مثلاً ۰۱۲۳۴.
-                </li>
-              </ul>
+              <p className="mt-3 text-center text-[13px] leading-7 text-[#5B5F61]">فقط ارقام سیاه؛ قرمزها و عقربه‌ها لازم نیستند.</p>
             </div>
           </section>
 
@@ -183,13 +133,10 @@ export function HelpGuide({ onClose }: { onClose: () => void }) {
             <h2 id="h-tips" className="text-[16px] font-bold text-ink">
               برای یک عکس خوب
             </h2>
-            <ul className="mt-3 grid gap-2">
+            <ul className="mt-3 grid grid-cols-4 gap-2">
               {PHOTO_TIPS.map((tip) => (
-                <li
-                  key={tip.text}
-                  className="flex items-start gap-3 rounded-[12px] border border-line bg-white px-4 py-3 text-[13px] leading-[1.9] text-ink"
-                >
-                  <span className="mt-1 shrink-0 text-brand">{tip.icon}</span>
+                <li key={tip.text} className="flex flex-col items-center gap-1.5 rounded-[12px] border border-line bg-white px-1 py-3 text-center text-[12px] font-medium text-ink">
+                  <span className="text-brand">{tip.icon}</span>
                   {tip.text}
                 </li>
               ))}

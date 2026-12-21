@@ -15,6 +15,8 @@ type Props = {
   onUseSuggestion: () => void
   /** Why the last «تأیید و ثبت کنتورخوانی» failed (e.g. offline); the data is kept for another try. */
   submitError?: string | null
+  /** The error is a failed send (the button then reads «تلاش دوباره»); false: the number itself was refused. */
+  submitErrorIsRetry?: boolean
   subscription: Subscription
   /** The meter photo (crop), shown so the digits can be copied from it. */
   photo: string
@@ -67,7 +69,7 @@ export function ReadingConfirm(props: Props) {
 
       <p className="mt-3 text-center text-[15px] font-bold text-ink">عدد کنتور</p>
       <p className="mt-0.5 text-center text-[12px] text-mute">
-        {props.fromSuggestion ? 'با عکس مقایسه و در صورت نیاز اصلاح کنید' : 'فقط ارقام سیاه، از چپ به راست'}
+        {props.fromSuggestion ? 'با عکس مقایسه و در صورت نیاز اصلاح کنید' : `فقط ${toFa(subscription.meterDigits)} رقم سیاه، از چپ به راست (ارقام قرمز را وارد نکنید)`}
       </p>
       <div className="mt-3">
         <DigitWheels value={value} editable onChange={props.onChange} autoFocusIndex={initialFocus} />
@@ -128,7 +130,7 @@ export function ReadingConfirm(props: Props) {
           icon={<CheckIcon size={20} strokeWidth={2.4} />}
           className="mt-2"
         >
-          {submitting ? 'در حال ثبت…' : props.submitError ? 'تلاش دوباره' : 'تأیید و ثبت کنتورخوانی'}
+          {submitting ? 'در حال ثبت…' : props.submitError && props.submitErrorIsRetry !== false ? 'تلاش دوباره' : 'تأیید و ثبت کنتورخوانی'}
         </Button>
         {!complete && value.trim() !== '' && (
           <p className="mt-1.5 text-center text-[12px] text-mute">

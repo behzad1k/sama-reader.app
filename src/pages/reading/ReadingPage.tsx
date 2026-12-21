@@ -4,6 +4,7 @@ import {
   isConnectionError,
   LinkError,
   MeterMismatchError,
+  ReadingRangeError,
   submitReading,
   uploadPhoto,
   verifyMeter,
@@ -30,6 +31,9 @@ const RECOGNIZE_TIMEOUT_MS = 4000
 /** Round viewfinder width: as big as the screen allows next to the rest of step 1, so nothing scrolls. */
 const VIEWFINDER_SIZE = 'min(80vw, 320px, max(180px, calc(100dvh - 345px)))'
 const PHOTO_SIZE = 'min(64vw, 260px, max(150px, calc(100dvh - 400px)))'
+
+/** «شرط جلوگیری»: the server refused the number (too far from the previous reading). */
+const OUT_OF_RANGE_TEXT = 'این عدد با کنتورخوانی قبلی همخوانی ندارد و ثبت نشد. لطفاً ارقام را دوباره با کنتور مقایسه و اصلاح کنید.'
 
 const MISMATCH_TEXT = 'این کنتور با شماره اشتراک شما همخوانی ندارد. لطفاً کنتور درست را بررسی کنید.'
 
@@ -101,6 +105,8 @@ export function ReadingPage({ session, onHelp, onLinkProblem }: Props) {
   const [termsOpen, setTermsOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  /** The last submit was refused as out of range: the digits must change, not a plain retry. */
+  const [outOfRange, setOutOfRange] = useState(false)
   const [receipt, setReceipt] = useState<SubmitReadingResult | null>(null)
   /** The last QR code read, and the server's answer for it (null while checking). */
   const [meterCheck, setMeterCheck] = useState<{ code: string; check: MeterCheck | null } | null>(null)
@@ -121,6 +127,7 @@ export function ReadingPage({ session, onHelp, onLinkProblem }: Props) {
         setReceipt(e.receipt)
         return null
       }
+      if (e instanceof ReadingRangeError) return OUT_OF_RANGE_TEXT
       if (isConnectionError(e)) return 'اتصال اینترنت برقرار نیست. اطلاعات شما محفوظ است؛ دوباره تلاش کنید.'
       reportError(where, e)
       return 'خطایی رخ داد. دوباره تلاش کنید.'
@@ -233,6 +240,7 @@ export function ReadingPage({ session, onHelp, onLinkProblem }: Props) {
     submittingRef.current = true
     setSubmitting(true)
     setSubmitError(null)
+    setOutOfRange(false)
     try {
       const reading = padReading(value, digits)
       const result = await submitReading(token, {
@@ -246,6 +254,7 @@ export function ReadingPage({ session, onHelp, onLinkProblem }: Props) {
       setReceipt(result)
     } catch (e) {
       // A retry sends the same idempotency key: never a duplicate reading.
+      setOutOfRange(e instanceof ReadingRangeError)
       setSubmitError(describeError(e, 'submit-reading'))
     } finally {
       submittingRef.current = false
@@ -304,11 +313,16 @@ export function ReadingPage({ session, onHelp, onLinkProblem }: Props) {
               rolloverAck={rolloverAck}
               submitting={submitting}
               submitError={submitError}
+              submitErrorIsRetry={!outOfRange}
               agreed={agreed}
               onAgree={setAgreed}
               onOpenTerms={() => setTermsOpen(true)}
               onChange={(next) => {
                 setValue(next)
+                if (outOfRange) {
+                  setSubmitError(null)
+                  setOutOfRange(false)
+                }
                 setRolloverAck(false)
                 if (usedSuggestion && next !== suggestion?.reading) setUsedSuggestion(false)
               }}

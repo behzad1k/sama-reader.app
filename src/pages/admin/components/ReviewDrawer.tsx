@@ -16,12 +16,14 @@ type Props = {
   onApprove: (correctedReading?: string) => void
   onReject: (reason: string, note?: string) => void
   onReopen: () => void
+  /** The signed-in role may approve / reject (otherwise the drawer is read-only). */
+  canReview?: boolean
 }
 
 type Mode = 'idle' | 'correct' | 'reject'
 
 /** Side drawer to review one submission: photo, numbers, flags, history, actions. */
-export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, onApprove, onReject, onReopen }: Props) {
+export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, onApprove, onReject, onReopen, canReview = true }: Props) {
   const [mode, setMode] = useState<Mode>('idle')
   const [corrected, setCorrected] = useState(s.reading)
   const [reason, setReason] = useState(REJECT_REASONS[0])
@@ -48,12 +50,12 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
       if (e.key === 'Escape') onClose()
       else if (e.key === 'ArrowLeft') onNext()
       else if (e.key === 'ArrowRight') onPrev()
-      else if (s.status === 'pending' && (e.key === 'a' || e.key === 'A' || e.key === 'ش')) onApprove()
-      else if (s.status === 'pending' && (e.key === 'r' || e.key === 'R' || e.key === 'ق')) setMode('reject')
+      else if (canReview && s.status === 'pending' && (e.key === 'a' || e.key === 'A' || e.key === 'ش')) onApprove()
+      else if (canReview && s.status === 'pending' && (e.key === 'r' || e.key === 'R' || e.key === 'ق')) setMode('reject')
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [s.status, onClose, onNext, onPrev, onApprove])
+  }, [s.status, onClose, onNext, onPrev, onApprove, canReview])
 
   const flags = flagsOf(s)
   const used = consumption(s)
@@ -239,18 +241,18 @@ export function ReviewDrawer({ reading: s, position, onClose, onPrev, onNext, on
                 </p>
               )}
               {s.rejectReason && <p className="mt-1 text-[12.5px] text-[#5B5F61]">{s.rejectReason}</p>}
-              <button
+              {canReview && <button
                 type="button"
                 onClick={onReopen}
                 className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12.5px] font-medium text-ink"
               >
                 <RotateCcwIcon size={14} /> بازگرداندن به «در انتظار بررسی»
-              </button>
+              </button>}
             </div>
           )}
         </div>
 
-        {s.status === 'pending' && (
+        {s.status === 'pending' && canReview && (
           <div className="sticky bottom-0 mt-auto border-t border-line bg-white p-4">
             {mode === 'idle' && (
               <>

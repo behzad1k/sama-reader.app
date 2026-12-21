@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
+import { Navigate, useNavigate } from 'react-router'
 import { Logo } from '@/components/Logo'
-import { AdminAuthError, listSubmissions, reviewSubmission, setAdminPassword, subscribe } from '@/data/store'
-import type { Submission, SubmissionStatus } from '@/data/types'
+import { DEFAULT_SETTINGS } from '@/data/common'
+import { AdminAuthError, getMe, getSettings, listOrgs, listSubmissions, listSubscribers, logout, reviewSubmission, subscribe } from '@/data/store'
+import type { AppSettings, Permission, StaffMe, Submission, SubmissionStatus, Subscriber } from '@/data/types'
 import { cn, toEn, toFa } from '@/lib/fa'
+import { AccountMenu, StaffSignIn } from './components/account'
+import { DashboardPanel } from './components/DashboardPanel'
 import { LinksPanel } from './components/LinksPanel'
+import { OrgsPanel } from './components/OrgsPanel'
+import { ProgramSettings } from './components/ProgramSettings'
 import { ReadingsTable } from './components/ReadingsTable'
 import { ReviewDrawer } from './components/ReviewDrawer'
+import { SettingsPanel } from './components/SettingsPanel'
+import { SubscribersPanel } from './components/SubscribersPanel'
+import { UsersPanel } from './components/UsersPanel'
 import { CheckIcon, TriangleAlertIcon, XIcon } from './icons'
 import { exportReadings } from './lib/exportReadings'
-import { DISTRICTS, FLAG_ORDER, FLAGS, flagsOf, mergeBySubscription, REVIEWER, type Flag, type StatusFilter } from './lib/readings'
+import { DISTRICTS, FLAG_ORDER, FLAGS, flagsOf, mergeBySubscription, type Flag, type StatusFilter } from './lib/readings'
+import { can, ROLE_LABELS } from './lib/staff'
 
 type Review = { status: SubmissionStatus; approvedReading?: string; rejectReason?: string }
 
@@ -25,7 +34,7 @@ function normalizeReview(s: Submission): Submission {
   return { ...s, approvedReading: undefined }
 }
 
-function reviewPatch(r: Review): Partial<Submission> {
+function reviewPatch(r: Review, reviewer: string): Partial<Submission> {
   return r.status === 'pending'
     ? { status: 'pending', approvedReading: undefined, rejectReason: undefined, reviewedAt: undefined, reviewer: undefined }
     : {
@@ -33,14 +42,30 @@ function reviewPatch(r: Review): Partial<Submission> {
         approvedReading: r.approvedReading,
         rejectReason: r.rejectReason,
         reviewedAt: new Date(),
-        reviewer: REVIEWER,
+        reviewer,
       }
 }
 
-/** Water-company panel: monitor and review the meter readings subscribers sent. */
-export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'links' }) {
+export type AdminView = 'dashboard' | 'readings' | 'subscribers' | 'links' | 'orgs' | 'users' | 'settings'
+
+/** The panel's sections: route, label, and the permission needed to see it. */
+const SECTIONS: { key: AdminView; label: string; to: string; permission: Permission }[] = [
+  { key: 'dashboard', label: 'داشبورد', to: '/admin', permission: 'dashboard' },
+  { key: 'readings', label: 'کنتورخوانی‌ها', to: '/admin/readings', permission: 'readings.view' },
+  { key: 'subscribers', label: 'مشترکین', to: '/admin/subscribers', permission: 'subscribers.view' },
+  { key: 'links', label: 'لینک‌های پیامک', to: '/admin/links', permission: 'links.manage' },
+  { key: 'orgs', label: 'سازمان‌ها', to: '/admin/orgs', permission: 'orgs.manage' },
+  { key: 'users', label: 'کاربران', to: '/admin/users', permission: 'users.manage' },
+  { key: 'settings', label: 'تنظیمات', to: '/admin/settings', permission: 'dashboard' },
+]
+
+/** Water-company panel: dashboard, review readings, subscribers, links, users and rules — by role. */
+export default function AdminApp({ view = 'dashboard' }: { view?: AdminView }) {
   const navigate = useNavigate()
+  const [me, setMe] = useState<StaffMe | null>(null)
   const [records, setRecords] = useState<Submission[]>([])
+  const [subscribers, setSubscribers] = useState<Subscriber[] | null>(null)
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('pending')
   const [flagFilter, setFlagFilter] = useState<Flag[]>([])
   const [district, setDistrict] = useState('')
@@ -48,10 +73,39 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [openId, setOpenId] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
-  /** Staff sign-in state (API mode): `ok`, or why the panel can't load. */
+  /** Staff sign-in state: `ok`, or why the panel can't load. */
   const [auth, setAuth] = useState<'checking' | 'ok' | 'needed' | 'unconfigured'>('checking')
-  /** A password was entered in this session (to tell "wrong password" from "not signed in yet"). */
-  const [signInTried, setSignInTried] = useState(false)
+  const showToast = useCallback((message: string) => {
+    setToast(message)
+    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 2600)
+  }, [])
+  const onAuthError = useCallback((reason: AdminAuthError['reason']) => {
+    if (reason === 'forbidden') showToast('اجازه این کار را ندارید.')
+    else {
+      if (reason === 'needed') logout()
+      setAuth(reason)
+      setMe(null)
+    }
+  }, [showToast])
+
+  // ---- who is signed in
+  useEffect(() => {
+    let alive = true
+    getMe()
+      .then((m) => {
+        if (!alive) return
+        setMe(m)
+        setAuth('ok')
+      })
+      .catch((e: unknown) => {
+        if (!alive) return
+        if (e instanceof AdminAuthError) setAuth(e.reason === 'unconfigured' ? 'unconfigured' : 'needed')
+        else setAuth('needed')
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   // ---- data: load from the store, re-load when it changes
   /** Reviews applied on screen but not yet saved (kept over re-loads). */
@@ -64,12 +118,11 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
       list = await listSubmissions()
     } catch (e) {
       if (seq !== loadSeq.current) return
-      if (e instanceof AdminAuthError) setAuth(e.reason)
+      if (e instanceof AdminAuthError) onAuthError(e.reason)
       else console.warn('[admin] loading submissions failed:', e)
       return
     }
     if (seq !== loadSeq.current) return
-    setAuth('ok')
     setRecords(
       // A subscription that submitted more than once this period is one row (its latest submission).
       mergeBySubscription(list).map((s) => {
@@ -77,23 +130,38 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
         return patch ? { ...s, ...patch } : normalizeReview(s)
       }),
     )
-  }, [])
+  }, [onAuthError])
+  /** Organizations a subscriber can be assigned to (orgs.manage only). */
+  const [orgs, setOrgs] = useState<{ id: number; name: string }[] | null>(null)
+  const loadOrgs = useCallback(async () => {
+    if (!can(me, 'orgs.manage')) return
+    setOrgs((await listOrgs().catch(() => null))?.map((o) => ({ id: o.id, name: o.name })) ?? null)
+  }, [me])
+  const loadSubscribers = useCallback(async () => {
+    try {
+      setSubscribers(await listSubscribers())
+    } catch (e) {
+      if (e instanceof AdminAuthError && e.reason !== 'forbidden') onAuthError(e.reason)
+    }
+  }, [onAuthError])
   useEffect(() => {
+    if (!me) return
     void load()
+    void loadSubscribers()
+    void loadOrgs()
+    getSettings().then(setSettings, () => {})
     return subscribe(() => void load())
-  }, [load])
+  }, [me, load, loadSubscribers, loadOrgs])
 
-  const showToast = (message: string) => {
-    setToast(message)
-    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 2600)
-  }
+  const canReview = can(me, 'readings.review')
 
   const applyReview = (ids: string[], review: Review) => {
-    const patch = reviewPatch(review)
+    if (!canReview) return showToast('اجازه تأیید یا رد ندارید.')
+    const patch = reviewPatch(review, me?.displayName ?? '')
     const idSet = new Set(ids)
     for (const id of ids) unsaved.current.set(id, patch)
     setRecords((all) => all.map((s) => (idSet.has(s.id) ? { ...s, ...patch } : s)))
-    const reviewer = review.status === 'pending' ? undefined : REVIEWER
+    const reviewer = review.status === 'pending' ? undefined : me?.displayName
     void Promise.all(
       ids.map((id) =>
         reviewSubmission(id, {
@@ -105,7 +173,7 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
       ),
     )
       .catch((e: unknown) => {
-        if (e instanceof AdminAuthError) setAuth(e.reason)
+        if (e instanceof AdminAuthError) onAuthError(e.reason)
         else showToast('ذخیره بررسی انجام نشد. دوباره تلاش کنید.')
       })
       .finally(() => {
@@ -201,37 +269,37 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
   const allSelected = filtered.length > 0 && filtered.every((s) => selected.has(s.id))
   const hasFilters = flagFilter.length > 0 || district || query
 
-  if (auth === 'needed' || auth === 'unconfigured' || (auth === 'checking' && signInTried)) {
+  if (auth === 'needed' || auth === 'unconfigured') {
     return (
-      <AdminSignIn
+      <StaffSignIn
         unconfigured={auth === 'unconfigured'}
-        busy={auth === 'checking'}
-        failed={signInTried && auth === 'needed'}
-        onSubmit={(password) => {
-          setSignInTried(true)
-          setAdminPassword(password)
-          setAuth('checking')
-          void load()
+        onSignedIn={(m) => {
+          setMe(m)
+          setAuth('ok')
         }}
         onExit={() => navigate('/request')}
       />
     )
   }
+  if (!me) {
+    return <div className="grid min-h-dvh place-items-center bg-[#F3F2F0] text-[13px] text-mute">در حال بارگذاری…</div>
+  }
+
+  const sections = SECTIONS.filter((x) => can(me, x.permission))
+  // A manager has no section here: their place is the manager dashboard.
+  if (!sections.length && can(me, 'manager.view')) return <Navigate to="/manager" replace />
+  const allowed = sections.some((x) => x.key === view)
+  const period = records[0]?.periodLabel
 
   return (
     <div className="min-h-dvh bg-[#F3F2F0]">
       <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-4 px-5">
-          <div className="flex items-center gap-4">
+        <div className="mx-auto flex min-h-14 max-w-[1320px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-2">
+          <div className="flex min-w-0 items-center gap-4">
             <Logo />
             <span className="hidden h-5 w-px bg-line sm:block" />
-            <nav className="flex items-center gap-1 rounded-[10px] bg-paper p-1 text-[12.5px] font-medium" aria-label="بخش‌ها">
-              {(
-                [
-                  ['readings', 'کنتورخوانی‌ها', '/admin'],
-                  ['links', 'لینک‌های پیامک', '/admin/links'],
-                ] as const
-              ).map(([key, label, to]) => (
+            <nav className="flex max-w-full items-center gap-1 overflow-x-auto rounded-[10px] bg-paper p-1 text-[12.5px] font-medium" aria-label="بخش‌ها">
+              {sections.map(({ key, label, to }) => (
                 <button
                   key={key}
                   type="button"
@@ -245,22 +313,62 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
             </nav>
           </div>
           <div className="flex items-center gap-3 text-[12.5px] text-mute">
-            <span className="hidden rounded-lg border border-line px-2.5 py-1.5 md:inline">
-              دوره: مهر و آبان ۱۴۰۵ · آبفای قم
-            </span>
-            <span
-              className="grid h-8 w-8 place-items-center rounded-full bg-brand-50 text-[12px] font-bold text-brand"
-              title={REVIEWER}
-            >
-              ک
-            </span>
+            {period && <span className="hidden rounded-lg border border-line px-2.5 py-1.5 xl:inline">دوره: {period} · آبفای قم</span>}
+            {can(me, 'manager.view') && (
+              <button type="button" onClick={() => navigate('/manager')} className="h-8 whitespace-nowrap rounded-lg border border-navy/25 bg-navy-50 px-3 text-[12.5px] font-semibold text-navy hover:bg-white">
+                داشبورد مدیریت
+              </button>
+            )}
+            <AccountMenu
+              me={me}
+              onSignOut={() => {
+                logout()
+                setMe(null)
+                setAuth('needed')
+              }}
+              onToast={showToast}
+            />
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-[1320px] px-5 pb-16 pt-5">
-        {view === 'links' ? (
-          <LinksPanel onAuthError={setAuth} />
+        {!allowed ? (
+          <p className="rounded-[14px] border border-line bg-white p-8 text-center text-[13px] text-mute">نقش شما ({ROLE_LABELS[me.role]}) به این بخش دسترسی ندارد.</p>
+        ) : view === 'dashboard' ? (
+          <DashboardPanel records={records} subscribers={subscribers} settings={settings} onOpen={setOpenId} onToast={showToast} />
+        ) : view === 'subscribers' ? (
+          <SubscribersPanel
+            subscribers={subscribers}
+            orgs={orgs}
+            canManage={can(me, 'subscribers.manage')}
+            canRequestFinal={can(me, 'final.request')}
+            onSaved={() => void loadSubscribers()}
+            onAuthError={onAuthError}
+            onToast={showToast}
+          />
+        ) : view === 'orgs' ? (
+          <OrgsPanel onAuthError={onAuthError} onToast={showToast} onChanged={() => void loadOrgs()} />
+        ) : view === 'users' ? (
+          <UsersPanel me={me} onAuthError={onAuthError} onToast={showToast} />
+        ) : view === 'settings' ? (
+          <>
+            <SettingsPanel key={settings.updatedAt?.getTime() ?? 0} settings={settings} canManage={can(me, 'settings.manage')} onSaved={setSettings} onAuthError={onAuthError} onToast={showToast} />
+            <h2 className="mb-3 mt-8 text-[16px] font-bold text-ink">دوره‌ها و هزینه‌های کنتورخوانی</h2>
+            <div className="max-w-[760px]">
+              <ProgramSettings
+                key={`p${settings.updatedAt?.getTime() ?? 0}`}
+                settings={settings}
+                types={[...new Set((subscribers ?? []).map((s) => s.type))]}
+                canManage={can(me, 'program.manage')}
+                onSaved={setSettings}
+                onAuthError={onAuthError}
+                onToast={showToast}
+              />
+            </div>
+          </>
+        ) : view === 'links' ? (
+          <LinksPanel onAuthError={onAuthError} />
         ) : (
         <>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -352,7 +460,7 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
               {selected.size > 0 && <> · {toFa(selected.size)} انتخاب‌شده</>}
             </p>
             <div className="flex flex-wrap gap-2">
-              {selectedPending.length > 0 ? (
+              {!canReview ? null : selectedPending.length > 0 ? (
                 <ToolbarButton tone="success" onClick={() => approveMany(selectedPending)} icon={<CheckIcon size={15} />}>
                   تأیید {toFa(selectedPending.length)} مورد انتخاب‌شده
                 </ToolbarButton>
@@ -397,6 +505,7 @@ export default function AdminApp({ view = 'readings' }: { view?: 'readings' | 'l
           onClose={() => setOpenId(null)}
           onPrev={() => setOpenId(openIndex >= 0 ? filtered[(openIndex - 1 + filtered.length) % filtered.length].id : null)}
           onNext={() => setOpenId(openIndex >= 0 ? filtered[(openIndex + 1) % filtered.length].id : null)}
+          canReview={canReview}
           onApprove={(corrected) => approve(openRecord.id, corrected)}
           onReject={(reason, note) => reject(openRecord.id, reason, note)}
           onReopen={() => reopen(openRecord.id)}
@@ -477,64 +586,5 @@ function ToolbarButton({
       {icon}
       {children}
     </button>
-  )
-}
-
-/** Staff password prompt (API mode). The password is checked by the server. */
-function AdminSignIn({
-  unconfigured,
-  busy,
-  failed,
-  onSubmit,
-  onExit,
-}: {
-  unconfigured: boolean
-  busy: boolean
-  failed: boolean
-  onSubmit: (password: string) => void
-  onExit: () => void
-}) {
-  const [password, setPassword] = useState('')
-  return (
-    <div className="grid min-h-dvh place-items-center bg-[#F3F2F0] px-5">
-      <form
-        className="w-full max-w-[360px] rounded-[16px] border border-line bg-white p-6"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!password || busy) return
-          onSubmit(password)
-        }}
-      >
-        <Logo />
-        <h1 className="mt-5 text-[18px] font-bold text-ink">ورود به پنل بررسی کنتورخوانی‌ها</h1>
-        {unconfigured ? (
-          <p className="mt-3 text-[13px] leading-7 text-[#6B4A06]">
-            رمز پنل روی سرور تنظیم نشده است. متغیر ADMIN_PASSWORD را در تنظیمات Netlify اضافه کنید.
-          </p>
-        ) : (
-          <>
-            <label className="mt-4 block text-[13px] font-medium text-ink" htmlFor="admin-password">
-              رمز عبور
-            </label>
-            <input
-              id="admin-password"
-              type="password"
-              dir="ltr"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-2 h-11 w-full rounded-[10px] border border-line bg-paper px-3 text-[15px] outline-none focus:border-brand"
-            />
-            {failed && !busy && <p className="mt-2 text-[12.5px] text-danger">رمز درست نیست.</p>}
-            <button type="submit" className="mt-4 h-11 w-full rounded-[10px] bg-brand text-[14px] font-semibold text-white disabled:opacity-50" disabled={!password || busy}>
-              {busy ? 'در حال بررسی…' : 'ورود'}
-            </button>
-          </>
-        )}
-        <button type="button" onClick={onExit} className="mt-3 h-10 w-full text-[13px] text-mute hover:text-ink">
-          بازگشت به صفحه مشترک
-        </button>
-      </form>
-    </div>
   )
 }

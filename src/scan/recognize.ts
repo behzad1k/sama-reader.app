@@ -66,7 +66,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** One read of `region` (source pixels) of `source` by each switched-on model, judged by the suggestion rule. */
-export async function readSuggestionOnce(source: Source, region: Rect, signal?: AbortSignal): Promise<Guess | null> {
+export async function readSuggestionOnce(source: Source, region: Rect, signal?: AbortSignal, digits?: number): Promise<Guess | null> {
   const settings = getScanSettings()
   const wanted = MODEL_IDS.filter((m) => settings.models[m])
   if (wanted.length === 0) return null
@@ -75,7 +75,7 @@ export async function readSuggestionOnce(source: Source, region: Rect, signal?: 
   const { models, state } = getModels()
   const switches = { paddle: settings.models.paddle && state.paddle === 'ready', tesseract: settings.models.tesseract && state.tesseract === 'ready' }
   if (!switches.paddle && !switches.tesseract) return null
-  const outcome = await readBox(source, region, models, switches, { checkFocus: false })
+  const outcome = await readBox(source, region, models, switches, { checkFocus: false, digits })
   if (outcome.kind !== 'read') return null
   return pickGuess([{ paddle: outcome.paddle, tesseract: outcome.tesseract }])
 }
@@ -90,7 +90,7 @@ export async function recognizeMeter(capture: MeterCapture, options: { signal?: 
   let suggestion = attached.get(capture)
   if (suggestion === undefined) {
     const img = await loadImage(capture.crop)
-    suggestion = readSuggestionOnce(img, { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight }, signal)
+    suggestion = readSuggestionOnce(img, { x: 0, y: 0, width: img.naturalWidth, height: img.naturalHeight }, signal, digits)
   }
   const s = await suggestion
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')

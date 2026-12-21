@@ -39,7 +39,7 @@ export function NoLinkPage() {
   )
 }
 
-/** The link can't be used: invalid, expired (with «درخواست لینک جدید»), or its subscription is not defined. */
+/** The link can't be used: invalid, expired (with «درخواست لینک جدید»), its subscription is not defined, or its organization's plan doesn't allow readings now. */
 export function LinkProblemPage({ problem, token, canRenew }: { problem: LinkProblem; token: string; canRenew: boolean }) {
   if (problem === 'subscription_not_found') {
     return (
@@ -49,6 +49,13 @@ export function LinkProblemPage({ problem, token, canRenew }: { problem: LinkPro
     )
   }
   if (problem === 'expired') return <ExpiredLink token={token} canRenew={canRenew} />
+  if (problem === 'unavailable') {
+    return (
+      <StatusCard icon={<ClockIcon size={28} />} tone="navy" title="کنتورخوانی هوشمند فعال نیست">
+        مشترک گرامی، ثبت کنتورخوانی از این لینک در حال حاضر امکان‌پذیر نیست. کنتور شما طبق روال توسط مأمور قرائت می‌شود؛ برای اطلاعات بیشتر با شرکت آب و فاضلاب تماس بگیرید.
+      </StatusCard>
+    )
+  }
   return (
     <StatusCard icon={<LinkOffIcon size={28} />} tone="danger" title="لینک نامعتبر است">
       این لینک معتبر نیست. لطفاً از آخرین لینکی که برایتان پیامک شده است استفاده کنید.

@@ -43,15 +43,13 @@ import { Button } from '../components/Button'
 import { CameraIcon, CheckIcon, FlaskConicalIcon, HashIcon, QrCodeIcon, RotateCcwIcon, SettingsIcon, Spinner, XIcon, ZapIcon, ZapOffIcon } from '../icons'
 import { CounterBox, fitInside } from './CounterBox'
 import { analyzeFrame, ANALYSIS_SIZE, captureFrame, drawGuideRegion, QUALITY_THRESHOLDS, type FrameSource, type Rect, type Size } from './frame'
-import { checkCameraSupport, classifyCameraError, hasTorch, openCamera, setTorch, stopStream, type CameraErrorKind, type CameraUnsupportedReason } from './media'
+import { checkCameraSupport, classifyCameraError, describeCamera, hasTorch, openCamera, setTorch, stopStream, type CameraErrorKind, type CameraUnsupportedReason } from './media'
 import { drawSimulatedMeter } from './simulatedMeter'
 
 /** How often the picture is checked (light, steadiness, sharpness, digits). */
 const ANALYSIS_INTERVAL_MS = 200
 /** How often the whole frame is searched for the QR code. */
 const QR_SCAN_INTERVAL_MS = 400
-/** Longest side the whole frame is scaled to for the QR search. */
-const QR_SCAN_MAX_SIDE = 1280
 /** The QR code counts as in view if it was read within this long. */
 const QR_VISIBLE_MS = 1500
 /** Read a little earlier but not now: "move closer, the QR isn't clear". */
@@ -114,7 +112,7 @@ export type MeterCameraProps = {
   image: MeterCapture | null
   /** The photo is being saved: shown on it, and «عکس دوباره» is hidden. */
   saving: boolean
-  /** Number of counter digits (the demo drawing). */
+  /** Black digits on the counter (4 or 5): what the OCR reads, and the demo drawing. */
   digits: number
   /**
    * The server's answer for the last QR code reported by `onQrCode`:
@@ -172,6 +170,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   const numberSeenRef = useRef(0)
   /** `?debug` / `?tune`: what the last checked frame found, to diagnose on a phone. */
   const [frameDebug, setFrameDebug] = useState<string | null>(null)
+  const [cameraDebug, setCameraDebug] = useState<string | null>(null)
   const qrMatchRef = useRef(qrMatch)
   useEffect(() => {
     qrMatchRef.current = qrMatch
@@ -211,6 +210,19 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
     const z = feedRef.current === 'live' ? pageZoomRef.current : 1
     const off = (side * (z - 1)) / 2
     return viewRectToImageRect({ ...box, x: box.x + off, y: box.y + off }, { width: side * z, height: side * z }, src, 'cover')
+  }, [])
+
+  /** The part of the source the viewfinder shows, in source pixels (the QR code is looked for there first). */
+  const getVisibleRegion = useCallback((): ScanRect | null => {
+    const el = viewfinderRef.current
+    const source = feedRef.current === 'live' ? videoRef.current : simCanvasRef.current
+    if (!el || !source) return null
+    const side = el.clientWidth
+    const src = sourceSize(source)
+    if (!side || !src.width || !src.height) return null
+    const z = feedRef.current === 'live' ? pageZoomRef.current : 1
+    const off = (side * (z - 1)) / 2
+    return viewRectToImageRect({ x: off, y: off, width: side, height: side }, { width: side * z, height: side * z }, src, 'cover')
   }, [])
 
   /** Source pixels → viewfinder pixels (inverse of the above), for the tuning overlay. */
@@ -266,6 +278,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       pageZoomRef.current = INITIAL_ZOOM
       setPageZoom(INITIAL_ZOOM)
       setTorchAvailable(hasTorch(stream.getVideoTracks()[0]))
+      if (SHOW_DEBUG) setCameraDebug(describeCamera(stream))
       setStatus('live')
     } catch (err) {
       if (session === sessionRef.current) setStatus(classifyCameraError(err))
@@ -343,7 +356,6 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   // QR LOOP: read the QR code anywhere in the whole (unzoomed) frame.
   useEffect(() => {
     if (!previewing) return
-    const canvas = document.createElement('canvas')
     /** Full-resolution copy of the frame being checked (becomes the good frame if it qualifies). */
     let frame = document.createElement('canvas')
     let busy = false
@@ -358,13 +370,9 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       }
       frame.getContext('2d')!.drawImage(source, 0, 0)
       const drawnAt = performance.now()
-      const scale = Math.min(1, QR_SCAN_MAX_SIDE / Math.max(s.width, s.height))
-      canvas.width = Math.round(s.width * scale)
-      canvas.height = Math.round(s.height * scale)
-      canvas.getContext('2d', { willReadFrequently: true })!.drawImage(frame, 0, 0, canvas.width, canvas.height)
       busy = true
       try {
-        const text = await decodeQr(canvas)
+        const text = await decodeQr(frame, getVisibleRegion() ?? undefined)
         if (text && !capturedRef.current) {
           const changed = qrRef.current?.text !== text
           qrRef.current = { text, at: drawnAt }
@@ -375,7 +383,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
             // Is a number visible in the box in this very frame?
             const inBox = locateDigits(frame, s, region).inBox
             const readStart = performance.now()
-            const reads = await readNumber(frame, region)
+            const reads = await readNumber(frame, region, digits)
             const confidence = Math.max(0, reads?.paddle?.confidence ?? 0, reads?.tesseract?.confidence ?? 0)
             const read = !!(reads?.paddle || reads?.tesseract)
             if (read || inBox) numberSeenRef.current = performance.now()
@@ -406,7 +414,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       }
     }, QR_SCAN_INTERVAL_MS)
     return () => window.clearInterval(timer)
-  }, [previewing, status, capture]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [previewing, status, capture, digits]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // CHECK LOOP: picture quality + digit position + QR state → instruction and countdown.
   useEffect(() => {
@@ -512,7 +520,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
       const cx = side / 2 + Math.sin(t * 5.3) * shake
       const cy = side / 2 - radius * 0.12 + Math.cos(t * 4.1) * shake * 0.7
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      drawSimulatedMeter(ctx, side, side, cx, cy, radius * 1.08, meterDigits, '67', t, radius, demoQr.current)
+      // 4-digit meters show 3 red drums after the black digits.
+      drawSimulatedMeter(ctx, side, side, cx, cy, radius * 1.08, meterDigits, digits === 4 ? '678' : '67', t, radius, demoQr.current)
       frame = requestAnimationFrame(draw)
     }
     frame = requestAnimationFrame(draw)
@@ -688,7 +697,13 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
         )}
       </div>
 
-      {SHOW_DEBUG && frameDebug && <p dir="ltr" className="mt-3 w-full rounded-[10px] bg-black/80 px-3 py-2 font-mono text-[11px] leading-5 text-white">{frameDebug}</p>}
+      {SHOW_DEBUG && (frameDebug || cameraDebug) && (
+        <p dir="ltr" className="mt-3 w-full rounded-[10px] bg-black/80 px-3 py-2 font-mono text-[11px] leading-5 text-white">
+          {cameraDebug}
+          {cameraDebug && frameDebug && <br />}
+          {frameDebug}
+        </p>
+      )}
       {SHOW_TUNING && <ScanTuningPanel scan={liveScan} className="mt-4 w-full" />}
     </div>
   )
@@ -762,13 +777,13 @@ type CountedFrames = {
 const noFrames = (): CountedFrames => ({ count: 0, reads: [], best: null })
 
 /** Reads the number in `region` of this frame with the switched-on, loaded models (null if none is ready). */
-async function readNumber(source: HTMLCanvasElement, region: ScanRect): Promise<FrameReads | null> {
+async function readNumber(source: HTMLCanvasElement, region: ScanRect, digits: number): Promise<FrameReads | null> {
   const settings = getScanSettings()
   const { models, state } = getModels()
   const switches = { paddle: settings.models.paddle && state.paddle === 'ready', tesseract: settings.models.tesseract && state.tesseract === 'ready' }
   if (!switches.paddle && !switches.tesseract) return null
   try {
-    const out = await readBox(source, region, models, switches, { checkFocus: false })
+    const out = await readBox(source, region, models, switches, { checkFocus: false, digits })
     return out.kind === 'read' ? { paddle: out.paddle, tesseract: out.tesseract } : null
   } catch {
     return null

@@ -24,8 +24,66 @@ HTTPS (or a tunnel) — `npm run dev` already listens on the LAN.
 | -------------- | ----------- | ---- |
 | `/r/{token}`   | subscribers | the personal link from the SMS → guide popup → smart camera → result page → success |
 | `/`, others    | —           | "open the link sent to you by SMS" |
-| `/admin`       | staff       | review readings (one row per subscription and period), flags, approve/reject |
+| `/admin`       | staff       | management dashboard: coverage, review progress, consumption by district/type, high and unusual consumers, missing readings |
+| `/admin/readings` | staff    | review readings (one row per subscription and period), flags, approve/reject |
+| `/admin/subscribers` | staff | define / edit subscribers: **4- or 5-digit meter**, previous reading, phone, meter QR serials |
 | `/admin/links` | staff       | each subscription's reading link and SMS text (no SMS provider yet: copy from here) |
+| `/admin/orgs`  | admins      | **organizations** (manager accounts): plan dates and reading limit, usage, «مشاهده داشبورد» |
+| `/admin/users` | admins      | panel users and their roles (a manager: its organization, optionally some districts) |
+| `/admin/settings` | staff    | allowed consumption between two readings («شرط جلوگیری»), the high-usage line, reading cycles and costs |
+| `/manager`     | managers    | **management dashboard** (verified readings only, no addresses or phones): monthly consumption and successful-reading trends, cost-reduction progress against the 50% goal, subscriber adoption funnel and Excel lists of non-users by next step, achievements |
+| `/manager/consumption` | managers | one subscriber's consumption across months (with photos), alerts (suspected wrong readings, unusual usage), high consumers, by type/district, Excel exports |
+| `/manager/photos` | managers | verified meter photos (the whole frame: meter and surroundings), viewer, ZIP download with an index sheet |
+| `/manager/rule` | managers   | how «شرط جلوگیری» works, the current range, refused attempts per month and their photos |
+| `/manager/final` | managers  | final readings for subscribers moving out (تخلیه واحد): request a link, follow its status |
+| `/manager/cycles` | managers | reading cycle per subscription type (monthly / 15 days / 2 months) and the cost of a field vs. app reading |
+
+**Staff sign-in and roles.** Each staff member signs in with a username and
+password (`POST /api/admin/login` → a 12-hour signed token). Roles: مدیر
+سیستم (everything), مدیر ارشد (only `/manager`: verified readings, reading
+cycles and costs, final-reading requests), کارشناس بررسی (dashboard +
+approve/reject), اپراتور مشترکین (dashboard + subscribers + SMS links + final
+readings), ناظر (view only). The panel sits between subscribers and the
+manager: only readings a reviewer approved reach `/manager`, and its API
+(`GET /api/admin/manager`) never returns addresses or phone numbers. The server
+checks the role on every call; the reviewer recorded on a decision is the
+signed-in user. `ADMIN_PASSWORD` remains a built-in admin (username `admin`)
+to create the first accounts.
+
+**Organizations («حساب مدیریتی»).** Each customer — a city's water company
+(آب و فاضلاب قم) or a region (مناطق تهران) — is an organization with a plan:
+from / until (a year, a month or less) and at most N readings (one per
+subscription and period, submitted in the plan; empty = no limit). Subscribers
+are assigned to one in `/admin/subscribers`, managers in `/admin/users`
+(optionally only some districts). A manager sees only their organization's
+subscribers; when the plan expires, has not started or is switched off, the
+dashboard shows a locked page (`plan_inactive`) and the organization's
+subscribers get «کنتورخوانی هوشمند فعال نیست» (`service_unavailable`); when
+the readings are used up, only new readings are refused. Each organization
+may set its own reading cycles and costs (`/manager/cycles`). Admins see
+everything and switch organizations with `?org=id`. Locally (`npm run dev`)
+two demo organizations are seeded, and `?as=<username>` signs in as a panel
+user made in that browser (e.g. an organization's manager).
+
+**Reading rules.** A reading whose consumption since the previous reading is
+outside [min, max] (default 0–200 m³, editable in `/admin/settings`) is refused
+(`reading_out_of_range`) and the subscriber is asked to check the digits. Not
+checked when the previous reading is zero (a newly defined meter). Each refused
+attempt is logged (`blocked_readings`, with its photo) for `/manager/rule`.
+Approving a reading makes it the subscription's previous reading (and adds the
+consumption to its history), so the next period compares against it.
+
+**Reading periods.** Periods follow the Persian calendar (Iran time): monthly
+(`1405-09`, «آذر ۱۴۰۵»), every 15 days (`1405-09-1` / `-2`, «نیمه اول/دوم …»)
+or every two months (`1405-B5`). The cycle is set per subscription type in
+`/manager/cycles` (default monthly; e.g. production units every 15 days); the
+deadline is the period's last day. A link is valid for the current period
+only; when a new period starts, send new links from `/admin/links`.
+**Final readings** (`F-{id}`) get their own link, valid until it expires.
+
+**Meter size.** Each subscription has 4 or 5 black digits (`meterDigits`; 4-digit
+meters show 3 red drums after them). The camera's OCR reads exactly that many
+digits, so the red drums are ignored.
 
 The token in the link is random (10 characters), so no other subscription can
 be reached by editing the link. Invalid, expired (with «درخواست لینک جدید») and
@@ -64,13 +122,16 @@ Two interchangeable backends with the same API (routes, rules, error codes):
 
 - **Now: Netlify** — `netlify/functions/api.mts` on Netlify Database (Postgres,
   `netlify/database/migrations`, applied on deploy) and Netlify Blobs (photos).
-  Settings: `ADMIN_PASSWORD`, `PUBLIC_BASE_URL` (link domain), `LINK_LIFETIME_DAYS`,
-  `PERIOD_CODE` / `PERIOD_LABEL` / `PERIOD_DEADLINE`. No SMS provider yet: SMS
+  Settings: `ADMIN_PASSWORD`, `PUBLIC_BASE_URL` (link domain), `LINK_LIFETIME_DAYS`
+  (the period now comes from the reading cycles; `PERIOD_*` are no longer
+  read). Migration `0008_manager.sql` adds the manager role, cycles, costs,
+  final requests and the refused-readings log. No SMS provider yet: SMS
   texts are listed in `/admin/links`.
 - **Liara: ASP.NET Core 9** — repo [`sama.reader.api`](../sama.reader.api)
-  (deployment notes in its README) on https://yooz-reader-api.liara.run, with the
-  app on https://yooz-reader.liara.run (`scripts/deploy-liara.sh`). Any other host:
-  build the app with `VITE_API_BASE_URL=https://<api-host>/api`.
+  (deployment notes in its README) on https://api.yoozmeters.ir, with the app on
+  https://yoozmeters.ir (`scripts/deploy-liara.sh`). Production builds read the
+  API address from `.env.production` (`VITE_API_BASE_URL=https://api.yoozmeters.ir/api`);
+  override it there or in the environment for another host.
 
 | Command | Data | |
 | --- | --- | --- |
@@ -86,10 +147,10 @@ panel and the detected digit band.
 
 ## Automatic reading (`src/scan`)
 
-Ported from yooz-mobile's Smart Scan. The meter counter is fixed at **5
-digits** (`METER_DIGITS`): each model announces the first 5 digits it finds,
-left to right (so the red decimal drums after them are dropped); runs shorter
-than 5 don't count. The live camera opens at 2× zoom, on screen only (the
+Ported from yooz-mobile's Smart Scan. The counter has the subscription's
+**4 or 5 black digits** (`meterDigits`, default `METER_DIGITS` = 5): each model
+announces the first N digits it finds, left to right (so the red decimal drums
+after them are dropped); runs shorter than N don't count. The live camera opens at 2× zoom, on screen only (the
 camera frame itself stays wide), so people hold the phone far enough back to
 focus.
 

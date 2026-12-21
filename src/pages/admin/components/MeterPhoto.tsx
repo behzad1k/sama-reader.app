@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import type { Submission } from '@/data/types'
 import { cn } from '@/lib/fa'
 import { CameraOffIcon } from '../icons'
 import { syntheticMeterPhoto } from '../lib/meterPhoto'
 
 type Props = {
-  submission: Submission
+  /** A submission, or anything with its photo fields (e.g. a verified reading). */
+  submission: { id: string; photoUrl?: string | null; photoReading?: string }
   /** Pixel size of the synthetic drawing (demo records). */
   size: number
   /** Size and rounding; the fit (cover / contain) is chosen here. */

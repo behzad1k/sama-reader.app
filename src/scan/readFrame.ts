@@ -5,10 +5,12 @@
  *   box crop ──Tesseract──▶ text ──pickReading──▶ number + confidence
  *       └─────PaddleOCR──▶ digits (CTC) ─────▶ number + confidence
  *
- * Difference from yooz-mobile: the counter has a fixed number of digits
- * (SCAN_CONFIG.digits = 5). Each model announces the first 5 digits it
- * finds, left to right, of a run with at least 5 digits; shorter runs don't
- * count. yooz-mobile instead accepted any run of 4–9 digits as the reading.
+ * Difference from yooz-mobile: the counter has a known number of black digits
+ * (the subscription's meterDigits: 5, or 4 on meters with 3 red drums;
+ * SCAN_CONFIG.digits by default). Each model announces the first N digits it
+ * finds, left to right, of a run with at least N digits, so the red drums
+ * after them are dropped; shorter runs don't count. yooz-mobile instead
+ * accepted any run of 4–9 digits as the reading.
  */
 import type { Worker } from 'tesseract.js'
 import { pickFirstDigits } from './counterLocator'
@@ -39,9 +41,7 @@ export type FrameOutcome =
       raw: { tesseract?: string; paddle?: string }
     }
 
-const DIGITS = SCAN_CONFIG.digits
-
-async function readWithTesseract(counter: HTMLCanvasElement, worker: Worker) {
+async function readWithTesseract(counter: HTMLCanvasElement, worker: Worker, DIGITS: number) {
   const scale = TESSERACT_TARGET_HEIGHT / counter.height
   const input = scale > 1 ? resizeCanvas(counter, counter.width * scale, TESSERACT_TARGET_HEIGHT) : counter
   const lines = await recognizeLines(worker, input)
@@ -95,12 +95,12 @@ export const PADDLE_BANDS: readonly (readonly [number, number])[] = [
 export const PADDLE_GOOD_ENOUGH = 0.8
 
 /**
- * PaddleOCR's own reading: the first 5 digits, left to right, of the surest
+ * PaddleOCR's own reading: the first N digits, left to right, of the surest
  * band (PADDLE_BANDS). A space is first treated as a break (as in
  * yooz-mobile), and only if that finds no long-enough run, as a gap between
  * drum windows.
  */
-async function readWithPaddle(counter: HTMLCanvasElement, paddle: PaddleRecognizer) {
+async function readWithPaddle(counter: HTMLCanvasElement, paddle: PaddleRecognizer, DIGITS: number) {
   let best: { read: ModelRead | null; raw: string } | null = null
   for (const [share, centre] of PADDLE_BANDS) {
     const h = Math.max(8, Math.round(counter.height * share))
@@ -114,14 +114,18 @@ async function readWithPaddle(counter: HTMLCanvasElement, paddle: PaddleRecogniz
   return best ?? { read: null, raw: '' }
 }
 
-/** `box` is in source pixels. `checkFocus: false` skips the sharpness gate (photo mode). */
+/**
+ * `box` is in source pixels. `checkFocus: false` skips the sharpness gate
+ * (photo mode). `digits`: black digits on the counter (default SCAN_CONFIG.digits).
+ */
 export async function readBox(
   source: Source,
   box: Rect,
   models: Models,
   switches: ModelSwitches,
-  options: { checkFocus?: boolean } = {},
+  options: { checkFocus?: boolean; digits?: number } = {},
 ): Promise<FrameOutcome> {
+  const digits = options.digits ?? SCAN_CONFIG.digits
   const size = sourceSize(source)
   const x0 = Math.max(0, Math.round(box.x))
   const y0 = Math.max(0, Math.round(box.y))
@@ -138,8 +142,8 @@ export async function readBox(
   if (options.checkFocus !== false && sharpness < SHARPNESS_THRESHOLD) return { kind: 'blurry', sharpness }
 
   const [ts, pd] = await Promise.all([
-    useTesseract ? readWithTesseract(counter, models.tesseract!) : undefined,
-    usePaddle ? readWithPaddle(counter, models.paddle!) : undefined,
+    useTesseract ? readWithTesseract(counter, models.tesseract!, digits) : undefined,
+    usePaddle ? readWithPaddle(counter, models.paddle!, digits) : undefined,
   ])
 
   if (import.meta.env.DEV) {

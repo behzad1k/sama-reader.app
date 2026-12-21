@@ -2,7 +2,20 @@
 import { generateDemoSubmissions } from './demoSeed'
 import { PLACEHOLDER_PREVIOUS_READING } from './fakeAddress'
 import { ApiError } from '@/api'
-import { METER_DIGITS, type LinkProblem, type Submission, type SubmissionStatus, type SubmitReadingResult, type Subscription } from './types'
+import { isFinalPeriod } from './periods'
+import {
+  METER_DIGITS,
+  type AppSettings,
+  type LinkProblem,
+  type OrgState,
+  type Permission,
+  type Role,
+  type Submission,
+  type SubmissionStatus,
+  type SubmitReadingResult,
+  type Subscription,
+  type VerifiedReading,
+} from './types'
 
 /** The designs' sample subscription, with the counter fixed at 5 digits. */
 export const SAMPLE_SUBSCRIPTION: Subscription = {
@@ -60,12 +73,12 @@ export function isConnectionError(e: unknown): boolean {
 }
 
 /**
- * The admin panel needs the staff password (`needed`), or the server has no
- * password configured at all (`unconfigured`).
+ * The admin panel needs a sign-in (`needed`), the server has no admin access
+ * configured at all (`unconfigured`), or the user's role doesn't allow it (`forbidden`).
  */
 export class AdminAuthError extends Error {
-  readonly reason: 'needed' | 'unconfigured'
-  constructor(reason: 'needed' | 'unconfigured') {
+  readonly reason: 'needed' | 'unconfigured' | 'forbidden'
+  constructor(reason: 'needed' | 'unconfigured' | 'forbidden') {
     super(`admin_${reason}`)
     this.name = 'AdminAuthError'
     this.reason = reason
@@ -117,4 +130,114 @@ export function extractSerial(code: string): string | null {
   if (/^\d+$/.test(text)) return text.slice(0, 64)
   const runs = (text.match(/\d{6,}/g) ?? []).sort((a, b) => b.length - a.length)
   return (runs[0] ?? text).slice(0, 64)
+}
+
+/**
+ * «شرط جلوگیری»: the consumption since the previous reading is outside the
+ * allowed range, so the reading was not saved. The subscriber should check the digits.
+ */
+export class ReadingRangeError extends Error {
+  constructor() {
+    super('reading_out_of_range')
+    this.name = 'ReadingRangeError'
+  }
+}
+
+/**
+ * The signed-in manager's organization plan is not running (expired, not
+ * started yet or suspended): the dashboard is closed until it is renewed.
+ */
+export class PlanInactiveError extends Error {
+  readonly reason: OrgState
+  constructor(reason: OrgState) {
+    super('plan_inactive')
+    this.name = 'PlanInactiveError'
+    this.reason = reason
+  }
+}
+
+/** Where an organization's plan stands at `now` (same rule as the servers). */
+export function orgState(o: { active: boolean; startsAt: Date; endsAt: Date; readingLimit: number | null }, used: number, now = Date.now()): OrgState {
+  if (!o.active) return 'suspended'
+  if (now < o.startsAt.getTime()) return 'not_started'
+  if (now >= o.endsAt.getTime()) return 'expired'
+  if (o.readingLimit != null && used >= o.readingLimit) return 'limit_reached'
+  return 'active'
+}
+
+/** The manager dashboard is open while the plan runs (also once its readings are used up). */
+export const planOpen = (state: OrgState) => state === 'active' || state === 'limit_reached'
+
+/** A staff request the server refused, with its error code (e.g. username_taken). */
+export class AdminRequestError extends Error {
+  readonly code: string
+  constructor(code: string) {
+    super(code)
+    this.name = 'AdminRequestError'
+    this.code = code
+  }
+}
+
+/** What each role may do — the same table as the server's. */
+export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
+  admin: [
+    'dashboard', 'readings.view', 'readings.review', 'subscribers.view', 'subscribers.manage', 'links.manage', 'settings.manage', 'users.manage',
+    'manager.view', 'program.manage', 'final.request', 'orgs.manage',
+  ],
+  reviewer: ['dashboard', 'readings.view', 'readings.review', 'subscribers.view'],
+  operator: ['dashboard', 'readings.view', 'subscribers.view', 'subscribers.manage', 'links.manage', 'final.request'],
+  viewer: ['dashboard', 'readings.view', 'subscribers.view'],
+  manager: ['manager.view', 'program.manage', 'final.request'],
+}
+
+/** Default rules (also the server's defaults). */
+export const DEFAULT_SETTINGS: AppSettings = {
+  minConsumption: 0,
+  maxConsumption: 200,
+  highUsageM3: 60,
+  defaultCycleDays: 30,
+  cycleDaysByType: {},
+  fieldReadingCost: null,
+  digitalReadingCost: null,
+  updatedAt: null,
+  updatedBy: null,
+}
+
+/** m³ since `previous` (null when there is nothing to compare: none, or zero = a new meter). Same rule as the server. */
+export function consumptionSince(previous: string | null, reading: string, digits: number, rollover: boolean): number | null {
+  if (previous == null || !/^\d+$/.test(previous)) return null
+  const prev = Number(previous)
+  if (prev === 0) return null
+  const cur = Number(reading)
+  if (cur >= prev) return cur - prev
+  return rollover ? 10 ** digits - prev + cur : cur - prev
+}
+
+/** «شرط جلوگیری», as the server applies it. */
+export function withinAllowedRange(settings: AppSettings, previous: string | null, reading: string, digits: number, rollover: boolean): boolean {
+  const used = consumptionSince(previous, reading, digits, rollover)
+  if (used === null) return true
+  if (used < 0) return false
+  return (settings.minConsumption == null || used >= settings.minConsumption) && (settings.maxConsumption == null || used <= settings.maxConsumption)
+}
+
+/** A reading typed by staff, made `digits` long: '0' → '0000'. null when it doesn't fit. */
+export function normalizeReading(value: string, digits: number): string | null {
+  const v = value.replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 1776)).trim()
+  if (!/^\d+$/.test(v)) return null
+  const n = v.replace(/^0+/, '')
+  return n.length > digits ? null : n.padStart(digits, '0')
+}
+
+/** A verified reading as the server sends it; the rest is worked out here (same rules everywhere). */
+export type RawVerifiedReading = Omit<VerifiedReading, 'consumption' | 'aiConfirmed' | 'corrected' | 'final'>
+
+export function deriveVerified(r: RawVerifiedReading): VerifiedReading {
+  return {
+    ...r,
+    consumption: consumptionSince(r.previousReading, r.reading, r.digits, r.rolloverAcknowledged),
+    aiConfirmed: r.ocrReading != null && r.ocrReading === r.reading,
+    corrected: r.reading !== r.submittedReading,
+    final: isFinalPeriod(r.periodCode),
+  }
 }

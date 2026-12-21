@@ -31,8 +31,31 @@ function nativeDetector(): Promise<Detector | null> {
  */
 const JSQR_MAX_SIDE = 1280
 
-/** The text of the first QR code found in `canvas`, or null. */
-export async function decodeQr(canvas: HTMLCanvasElement): Promise<string | null> {
+type Area = { x: number; y: number; width: number; height: number }
+
+/** jsQR on `area` of `canvas` (the whole canvas if omitted), scaled down to JSQR_MAX_SIDE at most. */
+function jsQrIn(canvas: HTMLCanvasElement, area?: Area): string | null {
+  const a = area ?? { x: 0, y: 0, width: canvas.width, height: canvas.height }
+  const scale = Math.min(1, JSQR_MAX_SIDE / Math.max(a.width, a.height))
+  const w = Math.max(1, Math.round(a.width * scale))
+  const h = Math.max(1, Math.round(a.height * scale))
+  let source = canvas
+  if (area || scale < 1) {
+    source = document.createElement('canvas')
+    source.width = w
+    source.height = h
+    source.getContext('2d')!.drawImage(canvas, a.x, a.y, a.width, a.height, 0, 0, w, h)
+  }
+  const data = source.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h)
+  return jsQR(data.data, w, h, { inversionAttempts: 'dontInvert' })?.data || null
+}
+
+/**
+ * The text of the first QR code found in `canvas`, or null. `focus` is the
+ * part of the frame the user sees: with jsQR it is searched first at full
+ * resolution, so a small sticker keeps every pixel it has.
+ */
+export async function decodeQr(canvas: HTMLCanvasElement, focus?: Area): Promise<string | null> {
   const native = await nativeDetector()
   if (native) {
     try {
@@ -43,18 +66,17 @@ export async function decodeQr(canvas: HTMLCanvasElement): Promise<string | null
       // fall through to jsQR
     }
   }
-  const scale = Math.min(1, JSQR_MAX_SIDE / Math.max(canvas.width, canvas.height))
-  const w = Math.max(1, Math.round(canvas.width * scale))
-  const h = Math.max(1, Math.round(canvas.height * scale))
-  let source = canvas
-  if (scale < 1) {
-    source = document.createElement('canvas')
-    source.width = w
-    source.height = h
-    source.getContext('2d')!.drawImage(canvas, 0, 0, w, h)
+  if (focus && focus.width >= 32 && focus.height >= 32) {
+    const text = jsQrIn(canvas, clampArea(focus, canvas))
+    if (text) return text
   }
-  const data = source.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, w, h)
-  return jsQR(data.data, w, h, { inversionAttempts: 'dontInvert' })?.data || null
+  return jsQrIn(canvas)
+}
+
+function clampArea(a: Area, canvas: HTMLCanvasElement): Area {
+  const x = Math.max(0, Math.round(a.x))
+  const y = Math.max(0, Math.round(a.y))
+  return { x, y, width: Math.min(canvas.width - x, Math.round(a.width)), height: Math.min(canvas.height - y, Math.round(a.height)) }
 }
 
 /** Decodes a QR code from an image URL (e.g. the captured photo's data URL). */

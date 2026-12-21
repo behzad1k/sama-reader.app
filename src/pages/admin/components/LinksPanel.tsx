@@ -4,13 +4,12 @@ import type { AdminLink } from '@/data/types'
 import { cn, formatDate, toFa } from '@/lib/fa'
 import { CheckIcon } from '../icons'
 
-type AuthState = 'checking' | 'ok' | 'needed' | 'unconfigured'
 
 /**
  * Staff: each subscription's personal reading link and the SMS text to send
  * (no SMS provider is connected yet, so texts are copied from here).
  */
-export function LinksPanel({ onAuthError }: { onAuthError: (state: AuthState) => void }) {
+export function LinksPanel({ onAuthError }: { onAuthError: (reason: AdminAuthError['reason']) => void }) {
   const [links, setLinks] = useState<AdminLink[] | null>(null)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)

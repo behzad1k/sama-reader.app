@@ -11,7 +11,7 @@
 set -euo pipefail
 
 APP="${APP:-yooz-reader}"
-API_BASE_URL="${API_BASE_URL:-https://yooz-reader-api.liara.run/api}"
+API_BASE_URL="${API_BASE_URL:-https://api.yoozmeters.ir/api}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE="$(mktemp -d)"
