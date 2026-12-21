@@ -11,6 +11,10 @@
  * finds, left to right, of a run with at least N digits, so the red drums
  * after them are dropped; shorter runs don't count. yooz-mobile instead
  * accepted any run of 4–9 digits as the reading.
+ *
+ * Colour: the red drums are also removed from the crop before either model
+ * sees it (`withoutRed`: cut before the first red band, other red painted
+ * white), so a red digit is never read even when a black one is missed.
  */
 import type { Worker } from 'tesseract.js'
 import { pickFirstDigits } from './counterLocator'
@@ -19,6 +23,7 @@ import type { Rect } from './geometry'
 import { cropToCanvas, resizeCanvas, sourceSize, type Source } from './image'
 import type { PaddleRecognizer } from './paddle'
 import { SCAN_CONFIG } from './scanConfig'
+import { withoutRed } from './redDigits'
 import { measureSharpness, SHARPNESS_THRESHOLD } from './sharpness'
 import { recognizeLines, TESSERACT_TARGET_HEIGHT } from './tesseract'
 import { CTC_SPACE, type CtcResult } from './textDigits'
@@ -141,9 +146,11 @@ export async function readBox(
   const sharpness = measureSharpness(counter)
   if (options.checkFocus !== false && sharpness < SHARPNESS_THRESHOLD) return { kind: 'blurry', sharpness }
 
+  // Red drums out: only the black digits reach the models.
+  const black = withoutRed(counter)
   const [ts, pd] = await Promise.all([
-    useTesseract ? readWithTesseract(counter, models.tesseract!, digits) : undefined,
-    usePaddle ? readWithPaddle(counter, models.paddle!, digits) : undefined,
+    useTesseract ? readWithTesseract(black, models.tesseract!, digits) : undefined,
+    usePaddle ? readWithPaddle(black, models.paddle!, digits) : undefined,
   ])
 
   if (import.meta.env.DEV) {

@@ -83,7 +83,9 @@ only; when a new period starts, send new links from `/admin/links`.
 
 **Meter size.** Each subscription has 4 or 5 black digits (`meterDigits`; 4-digit
 meters show 3 red drums after them). The camera's OCR reads exactly that many
-digits, so the red drums are ignored.
+digits, and the red drums are also removed by colour before OCR
+(`scan/redDigits.ts`: the crop is cut before the first red band, other red
+pixels are painted white), so a red digit is never read.
 
 The token in the link is random (10 characters), so no other subscription can
 be reached by editing the link. Invalid, expired (with «درخواست لینک جدید») and
@@ -102,11 +104,15 @@ undefined-subscription links each get their own page.
      (any confidence), or a digit band is found centred in the box
      (`scan/digitLocator.ts`).
 
-   No timers: each frame with both counts (the ring fills one fifth per
-   frame). After **5 counted frames** (not necessarily in a row) the photo is
-   taken automatically — the counted frame with the **highest OCR
-   confidence** — and saved on the server → next page. Light / steadiness /
-   sharpness only give hints (`scan/guidance.ts`).
+   No timers: each frame with both counts. The viewfinder is a rounded
+   rectangle (not a circle — people tried to fit the round meter into it)
+   and the orange box is labelled «ارقام کنتور اینجا» until the digits are in
+   it. «رفتن به مرحله بعد» is always under the camera: disabled and filling
+   one fifth per counted frame; after **5 counted frames** (not necessarily
+   in a row) it turns on while the camera stays live and keeps counting.
+   Pressing it takes the counted frame with the **highest OCR confidence**,
+   saved on the server → next page. Light / steadiness / sharpness only give
+   hints (`scan/guidance.ts`).
 3. **Result page**: «عدد پیشنهادی ما» (confident / to check / couldn't detect —
    filled in only when tapped), typing, terms, «تأیید و ثبت کنتورخوانی».
 4. **Success page**: subscription number, final reading, date and time, tracking code.

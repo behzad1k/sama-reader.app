@@ -32,7 +32,7 @@ export type Guidance =
   | 'ready'
 
 export const GUIDANCE_TEXT: Record<Guidance, string> = {
-  start: 'لطفاً کنتور را مقابل دوربین قرار دهید.',
+  start: 'کادر نارنجی را روی ارقام کنتور بگذارید.',
   dark: 'نور کم است؛ لطفاً چراغ محیط را روشن کنید.',
   dirtyLens: 'لطفاً لنز دوربین گوشی را تمیز کنید.',
   blurry: 'گوشی را ثابت نگه دارید تا تصویر واضح شود.',

@@ -78,9 +78,10 @@ type Props = {
 /**
  * The reading screen:
  *
- * 1. Photo — the smart camera takes the photo by itself once the meter's QR
- *    code is confirmed and the digits are inside the orange box. The photo is
- *    saved on the server right away, then the page moves on.
+ * 1. Photo — the live camera checks the meter's QR code and the digits in
+ *    the orange box; once enough frames passed, «رفتن به مرحله بعد» turns on
+ *    and takes the best of them. The photo is saved on the server right away,
+ *    then the page moves on.
  * 2. Number — «عدد پیشنهادی ما» (filled in only when tapped) or typing, the
  *    terms, «تأیید و ثبت کنتورخوانی» → success page.
  */

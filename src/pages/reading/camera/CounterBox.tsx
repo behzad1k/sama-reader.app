@@ -21,6 +21,8 @@ export function CounterBox({
   bounds,
   color,
   chip,
+  label,
+  pulse = false,
   onChange,
 }: {
   rect: Rect
@@ -31,6 +33,10 @@ export function CounterBox({
    * when there is no room); null hides it.
    */
   chip?: { text: string; label: string; onPress: () => void } | null
+  /** A tag on the box's edge naming what goes in it (null hides it). */
+  label?: string | null
+  /** Breathe the box's border, to draw the eye to it. */
+  pulse?: boolean
   onChange: (r: Rect) => void
 }) {
   const drag = useRef<{ kind: 'move' | 'resize'; x: number; y: number; start: Rect } | null>(null)
@@ -81,14 +87,29 @@ export function CounterBox({
           <span className="num text-[15px] font-bold tracking-[0.12em]">{chip.text}</span>
         </button>
       ) : null}
+      {label && !chip && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute z-[6] whitespace-nowrap rounded-full px-2.5 py-1 text-[11.5px] font-bold text-white shadow-[0_2px_8px_rgba(0,0,0,.35)]"
+          style={{
+            background: color,
+            left: rect.x + rect.width / 2,
+            top: rect.y >= 30 ? rect.y - 28 : rect.y + rect.height + 6,
+            transform: 'translateX(-50%)',
+          }}
+          dir="rtl"
+        >
+          {label} ↓
+        </span>
+      )}
       <div
         role="presentation"
         onPointerDown={begin('move')}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={end}
-        className="absolute cursor-move rounded transition-[border-color] duration-300"
-        style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, border: `2.5px solid ${color}` }}
+        className={`absolute cursor-move rounded transition-[border-color] duration-300 ${pulse ? 'anim-box-pulse' : ''}`}
+        style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, border: `3px solid ${color}` }}
       />
       <div
         role="presentation"

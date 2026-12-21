@@ -1,6 +1,10 @@
 /**
  * The smart meter camera (step 1). Live camera only: the rear camera opens by
- * itself and the photo is taken automatically once everything is right.
+ * itself. The viewfinder is a rounded rectangle (not a circle, which people
+ * tried to fit the round meter into) with the orange box, labelled, as the
+ * one thing to aim. «رفتن به مرحله بعد» stays under it, disabled and filling
+ * as good frames are counted; it turns on once enough are, while the camera
+ * keeps running (and keeps picking the best frame) until it is pressed.
  *
  * Two independent, mandatory conditions (client brief §5):
  *   1. the meter's QR code is READ (anywhere in the whole camera frame) and the
@@ -11,10 +15,11 @@
  * Light / steadiness / sharpness (`analyzeFrame`) only give hints.
  *
  * Frame-based, no timers: every frame the QR code is read from is also read
- * for the number. A frame in which BOTH hold counts; the ring fills by one
- * fifth per counted frame. After FRAMES_NEEDED counted frames the photo is
- * taken automatically (`onCapture`) — no button — and it is the counted frame
- * with the highest OCR confidence, never simply the frame in view.
+ * for the number. A frame in which BOTH hold counts; the next-step button
+ * fills by one fifth per counted frame. After FRAMES_NEEDED counted frames it
+ * turns on; the camera keeps counting until it is pressed, and the photo
+ * (`onCapture`) is the counted frame with the highest OCR confidence, never
+ * simply the frame in view.
  *
  * The live instruction under the box names the most important problem
  * (`@/scan/guidance`); the QR and digits states are shown separately below.
@@ -54,7 +59,7 @@ const QR_SCAN_INTERVAL_MS = 400
 const QR_VISIBLE_MS = 1500
 /** Read a little earlier but not now: "move closer, the QR isn't clear". */
 const QR_UNCLEAR_MS = 7000
-/** Frames with both the QR code and a number needed before the automatic photo. */
+/** Frames with both the QR code and a number needed before «رفتن به مرحله بعد» turns on. */
 const FRAMES_NEEDED = 5
 /** The digits pill stays green this long after the last OCR read of a number. */
 const NUMBER_SEEN_MS = 1200
@@ -70,8 +75,6 @@ const HAZY_CONTRAST = 13
  * which is what the QR code is read from and what is uploaded.
  */
 const INITIAL_ZOOM = 2
-/** Circumference of the ring (r = 48 in a 100×100 viewBox). */
-const RING = 2 * Math.PI * 48
 /** The model tuning panel (testing only) is shown with `?tune` in the address. */
 const SHOW_TUNING = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tune')
 /** `?debug`: a line under the camera with what each checked frame found (no tuning panel, nothing else changes). */
@@ -121,11 +124,11 @@ export type MeterCameraProps = {
   qrMatch: boolean | null
   /** A QR code was read in the frame; called when its text changes. */
   onQrCode: (text: string) => void
-  /** The automatic photo, with the QR text read for it. */
+  /** The photo (on «رفتن به مرحله بعد»), with the QR text read for it. */
   onCapture: (capture: MeterCapture, qrCode: string) => void
   /** «عکس دوباره»: the parent clears `image`. */
   onRetake: () => void
-  /** CSS width of the round viewfinder. */
+  /** CSS width of the (square) viewfinder. */
   size?: string
   /** Demo camera only: the serial on the drawn meter's QR sticker. */
   demoQrSerial?: string
@@ -402,8 +405,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
                 counted.best = { canvas: frame, confidence, qr: text }
                 frame = previous ?? document.createElement('canvas')
               }
+              // Enough frames: «رفتن به مرحله بعد» turns on; the camera keeps running and the best frame may still improve.
               setProgress(Math.min(1, counted.count / FRAMES_NEEDED))
-              if (counted.count >= FRAMES_NEEDED) capture()
             }
           }
         }
@@ -562,6 +565,8 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
 
   const problem = status === 'unsupported' ? UNSUPPORTED_MESSAGES[unsupportedReason] : isCameraError(status) ? ERROR_MESSAGES[status] : null
   const ready = progress > 0
+  /** Enough good frames: the next step may be taken. */
+  const complete = progress >= 1
   const boxColor = ready ? '#16856D' : '#F36F21'
   const hintTop = counterBox && viewSide ? (counterBox.y + counterBox.height + 64 < viewSide ? counterBox.y + counterBox.height + 10 : Math.max(8, counterBox.y - 58)) : 0
   const strip = SHOW_TUNING && placement?.strip ? toView(placement.strip) : null
@@ -574,29 +579,10 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
   return (
     <div className="flex w-full flex-col items-center">
       <div className="relative" style={{ width: size ?? 'min(78vw, 300px)' }}>
-        {/* Ring around the viewfinder: green, filling by one step per counted frame. */}
-        {feedVisible && (
-          <svg viewBox="0 0 100 100" className="pointer-events-none absolute -inset-[7px] z-10 h-[calc(100%+14px)] w-[calc(100%+14px)] -rotate-90" aria-hidden="true">
-            <circle cx="50" cy="50" r="48" fill="none" stroke={ready ? '#BFE5D9' : '#E7E5E3'} strokeWidth="1.8" />
-            <circle
-              cx="50"
-              cy="50"
-              r="48"
-              fill="none"
-              stroke="#16856D"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeDasharray={RING}
-              strokeDashoffset={RING * (1 - progress)}
-              style={{ transition: 'stroke-dashoffset 200ms linear' }}
-            />
-          </svg>
-        )}
-
         <div
           ref={viewfinderRef}
           style={{ contain: 'paint', transform: 'translateZ(0)' }}
-          className={cn('relative isolate aspect-square w-full overflow-hidden rounded-full', image || feedVisible ? 'bg-ink-950' : 'border-2 border-dashed border-[#D8D4D0] bg-white')}
+          className={cn('relative isolate aspect-square w-full overflow-hidden rounded-[20px]', image || feedVisible ? 'bg-ink-950' : 'border-2 border-dashed border-[#D8D4D0] bg-white')}
         >
           <video
             ref={videoRef}
@@ -611,7 +597,17 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
             style={pageZoom > 1 ? { transform: `scale(${pageZoom})`, transformOrigin: '50% 50%' } : undefined}
           />
           {status === 'simulation' && !image && <canvas ref={simCanvasRef} className="absolute inset-0 h-full w-full" />}
-          {feedVisible && counterBox && <CounterBox rect={counterBox} bounds={{ width: viewSide, height: viewSide }} color={boxColor} chip={null} onChange={setCounterBox} />}
+          {feedVisible && counterBox && (
+            <CounterBox
+              rect={counterBox}
+              bounds={{ width: viewSide, height: viewSide }}
+              color={boxColor}
+              chip={null}
+              label={conditions.digits === 'ok' ? null : 'ارقام کنتور اینجا'}
+              pulse={!ready}
+              onChange={setCounterBox}
+            />
+          )}
           {strip && (
             <div className="pointer-events-none absolute z-[6] border border-dashed border-sky-300" style={{ left: strip.x, top: strip.y, width: strip.width, height: strip.height }} />
           )}
@@ -625,11 +621,11 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
               )}
               style={{ top: hintTop }}
             >
-              {GUIDANCE_TEXT[guidance]}
+              {complete ? 'تصویر آماده است؛ «رفتن به مرحله بعد» را بزنید.' : GUIDANCE_TEXT[guidance]}
             </p>
           )}
           {image && <img src={image.crop} alt="عکس صفحه کنتور" className="anim-fade absolute inset-0 h-full w-full object-cover" />}
-          {(feedVisible || image) && <div className="pointer-events-none absolute inset-0 rounded-full shadow-[inset_0_0_0_3px_rgba(255,255,255,.9),inset_0_0_40px_rgba(0,0,0,.35)]" />}
+          {(feedVisible || image) && <div className="pointer-events-none absolute inset-0 rounded-[20px] shadow-[inset_0_0_0_3px_rgba(255,255,255,.9),inset_0_0_40px_rgba(0,0,0,.35)]" />}
           {image && saving && (
             <div className="absolute inset-0 grid place-items-center bg-black/35">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-[12.5px] text-white">
@@ -689,6 +685,7 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
             </button>
           </div>
         ) : null}
+        {feedVisible && !image && <NextStepButton progress={progress} onPress={capture} />}
         {torchUnsupported && !image && <p role="status" className="mt-1.5 text-center text-[12px] text-[#8A5A06]">این مرورگر اجازه روشن کردن چراغ‌قوه را نمی‌دهد.</p>}
         {!image && !feedVisible && SHOW_DEMO_TOOLS && status !== 'starting' && (
           <button type="button" onClick={startSimulation} className="mt-2 inline-flex h-10 items-center gap-1.5 px-3 text-[12.5px] text-mute hover:text-ink">
@@ -708,6 +705,49 @@ export function MeterCamera({ image, saving, digits, qrMatch, onQrCode, onCaptur
     </div>
   )
 }
+
+/**
+ * «رفتن به مرحله بعد»: always shown under the live camera. Disabled while the
+ * good frames are being counted (its background fills as they are), enabled
+ * once there are enough — the camera stays live until it is pressed.
+ */
+function NextStepButton({ progress, onPress }: { progress: number; onPress: () => void }) {
+  const complete = progress >= 1
+  return (
+    <button
+      type="button"
+      disabled={!complete}
+      onClick={onPress}
+      aria-live="polite"
+      className={cn(
+        'relative mt-3 flex h-[54px] w-full select-none items-center justify-center gap-2 overflow-hidden rounded-[11px] text-[15px] font-semibold transition-[background-color,color,transform] duration-200',
+        complete ? 'anim-scale bg-brand text-white shadow-[0_10px_22px_-12px_rgba(212,89,26,.7)] active:scale-[.985]' : 'cursor-not-allowed bg-[#E7E5E3] text-[#8C8784]',
+      )}
+    >
+      {!complete && (
+        <span aria-hidden="true" className="absolute inset-y-0 start-0 bg-success/25 transition-[width] duration-200" style={{ width: `${Math.round(progress * 100)}%` }} />
+      )}
+      <span className="relative inline-flex items-center gap-2">
+        {complete ? (
+          <>
+            رفتن به مرحله بعد
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5M12 19l-7-7 7-7" />
+            </svg>
+          </>
+        ) : progress > 0 ? (
+          <>
+            <Spinner className="h-4 w-4" /> در حال بررسی تصویر… {toFaDigits(Math.round(progress * FRAMES_NEEDED))} از {toFaDigits(FRAMES_NEEDED)}
+          </>
+        ) : (
+          'رفتن به مرحله بعد'
+        )}
+      </span>
+    </button>
+  )
+}
+
+const toFaDigits = (n: number) => String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[Number(d)])
 
 /** QR / digits state, each on its own, with its colour. */
 function StatusPill({ icon, tone, label }: { icon: ReactNode; tone: 'ok' | 'bad' | 'busy' | 'wait'; label: string }) {
